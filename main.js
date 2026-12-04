@@ -41,7 +41,12 @@ function saveSettings() {
 
 // ---------------- pet assets ----------------
 const MOODS = ['idle', 'listening', 'thinking', 'answering', 'confused'];
-function builtinPetDir() { return path.join(__dirname, 'assets', 'pets', 'default'); }
+// Built-in pets ship in assets/pets/<dir>. "default" (Duster) is used when nothing else loads.
+const BUILTIN_PETS = [
+  { id: 'default', dir: 'duster', name: 'Duster (built-in)' },
+  { id: '@biscuit', dir: 'biscuit', name: 'Biscuit (built-in)' },
+];
+const builtinPetDir = (b) => path.join(__dirname, 'assets', 'pets', b.dir);
 function loadPet(dir) {
   const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
   let meta = {};
@@ -66,9 +71,9 @@ function userPetsDir() {
   return d;
 }
 function listPets() {
-  const pets = [{ id: 'default', name: 'Biscuit (built-in)' }];
+  const pets = BUILTIN_PETS.filter((b) => fs.existsSync(path.join(builtinPetDir(b), 'idle_1.png'))).map(({ id, name }) => ({ id, name }));
   let dirs = [];
-  try { dirs = fs.readdirSync(userPetsDir(), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch {}
+  try { dirs = fs.readdirSync(userPetsDir(), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).filter((n) => !n.startsWith('@')); } catch {}
   for (const id of dirs.sort((a, b) => a.localeCompare(b))) {
     const dir = path.join(userPetsDir(), id);
     let files = [];
@@ -83,8 +88,11 @@ function listPets() {
 let pet = null;
 function currentPet() {
   let p = null;
-  if (settings.pet && settings.pet !== 'default') p = loadPet(path.join(userPetsDir(), path.basename(settings.pet)));
-  pet = p || loadPet(builtinPetDir());
+  const builtin = BUILTIN_PETS.find((b) => b.id === settings.pet);
+  if (builtin) p = loadPet(builtinPetDir(builtin));
+  else if (settings.pet) p = loadPet(path.join(userPetsDir(), path.basename(settings.pet)));
+  for (const b of BUILTIN_PETS) p = p || loadPet(builtinPetDir(b));
+  pet = p;
   return pet;
 }
 

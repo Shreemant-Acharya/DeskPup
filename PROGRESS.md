@@ -131,6 +131,19 @@ Done:
   - The PC was not rebooted; the Run registry entry was checked instead.
   - Both still need a real check.
 
+## Phase 5 — Duster, the new default pet (in progress, started 2026-12-05)
+
+Task: see `DUSTER.md` (moved from `dist/` so it is kept in git).
+
+- [x] **Step 1: shared helpers.**
+  - `tools/pixel.js` holds what both pet generators share: shape masks, layering, rotation, the PNG/ICO encoder, and the frame/icon/preview writers.
+  - `tools/make-pet.js` now draws only Biscuit. It writes to `assets/pets/biscuit/`; `--icons` also writes the app icons from Biscuit's face. Its frames and icons came out byte-identical to before.
+  - The app has two built-in pets: `default` = Duster (`assets/pets/duster/`) and `@biscuit` = Biscuit. Biscuit is used if Duster's frames are missing. Settings that say `pet: "default"` will switch to Duster.
+- [ ] Step 2: Duster's idle frames (shown running before going on).
+- [ ] Step 3: the other moods.
+- [ ] Step 4: icons from Duster's face.
+- [ ] Step 5: rebuild Setup.exe.
+
 ## Next
 
 - Real checks:
