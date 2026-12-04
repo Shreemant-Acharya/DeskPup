@@ -58,3 +58,22 @@ body { font-family: "Segoe UI", system-ui, sans-serif; color: #eef3ff; }
 .val:hover { background: rgba(90, 169, 255, .22); }
 
 @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Pasted snip thumbnails, above the input box */
+#snips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; padding: 7px 7px 0 0; max-height: 98px; overflow-y: auto; }
+#snips:empty { display: none; }
+.snip {
+  position: relative; height: 44px; max-width: 120px; padding: 3px; border-radius: 8px;
+  background: rgba(20, 26, 42, .95); border: 2px solid #5aa9ff; box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
+  animation: pop .14s ease-out;
+}
+.snip img { display: block; height: 34px; max-width: 110px; object-fit: contain; object-position: left center; border-radius: 4px; background: #fff; }
+.snip.reading { border-color: #ffd35a; }
+.snip.reading img { opacity: .55; }
+.snip.failed { border-color: rgba(255, 140, 90, .9); }
+.snip .x {
+  position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; padding: 0; border-radius: 50%;
+  font: 700 13px/14px "Segoe UI", system-ui, sans-serif; color: #fff; cursor: pointer;
+  background: #2b3a5e; border: 2px solid #5aa9ff;
+}
+.snip .x:hover { background: #c0503a; border-color: #ffb199; }

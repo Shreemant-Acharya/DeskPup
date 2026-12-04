@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { solve } = require('./src/core/solver');
+const ocr = require('./src/ocr');
 
 app.setAppUserModelId('app.deskpup.desktop');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -51,7 +52,7 @@ function currentPet() { return loadPet(builtinPetDir()); }
 
 // ---------------- geometry ----------------
 // The window is larger than the pet: room for the bubble on either side and buttons/input above/below.
-const SIDE = 340, TOP = 64, BOTTOM = 76;
+const SIDE = 340, TOP = 120, BOTTOM = 132; // TOP/BOTTOM leave room for the input box plus a strip of snip thumbnails
 const petSize = () => 32 * settings.petScale;
 const winSize = () => ({ width: petSize() + SIDE * 2, height: petSize() + TOP + BOTTOM });
 const petOffset = () => ({ x: SIDE, y: TOP });
@@ -83,7 +84,7 @@ function sendLayout() {
   win.webContents.send('layout', {
     petX: petOffset().x, petY: petOffset().y, petSize: s,
     bubbleSide: roomRight >= 320 ? 'right' : 'left',
-    inputAbove: roomBelow < 64,
+    inputAbove: roomBelow < 120,
     menuBelow: p.y - wa.y < 48,
   });
 }
@@ -148,6 +149,7 @@ ipcMain.on('drag-start', () => {
 ipcMain.on('drag-end', stopDrag);
 
 ipcMain.handle('solve', (_e, q) => solve(String(q || ''), { decimals: settings.decimals }));
+ipcMain.handle('ocr', (_e, dataUrl) => ocr.recognize(dataUrl));
 ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text)));
 ipcMain.on('focus-me', () => { if (win) { win.show(); win.focus(); } });
 
@@ -182,7 +184,7 @@ function buildTrayMenu() {
     { label: win && win.isVisible() ? 'Hide DeskPup' : 'Show DeskPup', click: togglePet },
     { label: 'Type a calculation', click: () => openMode('type') },
     { type: 'separator' },
-    { label: 'Settingsâ€¦', click: openSettings },
+    { label: 'Settings…', click: openSettings },
     { label: 'Start with Windows', type: 'checkbox', checked: !!settings.startWithWindows, click: (i) => setStartWithWindows(i.checked) },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
@@ -251,5 +253,5 @@ app.whenReady().then(() => {
   screen.on('display-removed', re);
 });
 app.on('second-instance', () => { if (win) { win.showInactive(); openMode('type'); } });
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => { globalShortcut.unregisterAll(); ocr.shutdown(); });
 app.on('window-all-closed', (e) => e.preventDefault && e.preventDefault()); // live in the tray

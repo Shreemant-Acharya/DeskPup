@@ -239,7 +239,16 @@ function solve(input, opts = {}) {
     // split at the conversion word; the target is the first unit after it
     let target = null;
     const ci = items.findIndex((x) => x.t === 'conv');
-    if (ci >= 0) {
+    const lead = items.slice(0, Math.max(ci, 0)).every((x) => x.t === 'and');
+    if (ci >= 0 && lead) {
+      // "to mm 1'6"" — typed the target first, then pasted/typed the measurement
+      const rest = items.slice(ci + 1);
+      const ui = rest.findIndex((x) => x.t !== 'and');
+      if (ui < 0 || rest[ui].t !== 'unit') return { ok: false, error: 'Convert to which unit? Try ft, in, mm, cm or m' };
+      target = rest[ui].u;
+      items = rest.slice(ui + 1);
+      if (items.some((x) => x.t === 'conv')) return { ok: false, error: HINT };
+    } else if (ci >= 0) {
       const right = items.slice(ci + 1).filter((x) => x.t !== 'and');
       const u = right.find((x) => x.t === 'unit');
       if (!u) return { ok: false, error: 'Convert to which unit? Try ft, in, mm, cm or m' };

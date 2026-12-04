@@ -140,3 +140,16 @@ test('errors are friendly', () => {
   }
   assert.match(solve('banana').error, /1500 mm to ft/);
 });
+
+test('target first, measurement after (typed "to mm" then pasted)', () => {
+  assert.equal(mainOf(`to mm 1'6"`), '457.2 mm');
+  assert.equal(mainOf(`convert to cm 1'6"`), '45.72 cm');
+  assert.equal(mainOf(`to cm 5'6" + 3'2"`), '264.16 cm');
+  assert.equal(mainOf(`1'6" to cm`), '45.72 cm');
+  for (const q of ['to mm', 'to 5 ft', `to mm 1'6" to cm`]) assert.equal(solve(q).ok, false, q);
+});
+
+test('a bare measurement shows all units', () => {
+  has(`1'6"`, '1.5 ft', '18 in', '457.2 mm', '45.72 cm');
+  has(`1'-0"`, '1 ft', '12 in', '304.8 mm', '30.48 cm');
+});
