@@ -17,6 +17,8 @@ const C = {
   outline: '#a3acba', line: '#040508', shadow: '#7c828c55',
   nose: '#030304', noseHi: '#59627a', nostril: '#000000',
   iris: '#6a3c20', irisDk: '#3b200f', pupil: '#1a0d06', glint: '#ffffff', lid: '#323a4a', rim: '#3a2626',
+  happy: '#a8693c', tongue: '#e0707e', tongueDk: '#b04a5c', tongueHi: '#f5a3ad',
+  wave: '#8cc4f0', dot: '#eef2f7', question: '#ffcf3a',
   mouth: '#1b1b20', red: '#c3212b', redHi: '#e5464d', redDk: '#7f1219', silver: '#dfe3e8', silverDk: '#8c95a1',
 };
 
@@ -82,14 +84,37 @@ const EYES = {
   open: ['LLL', 'iwd', 'iid'],
   half: ['LLL', 'LLL', 'iid'],
   blink: ['...', 'LLL', '...'],
+  upL: ['wdi', 'ddi', 'iii'],
+  up: ['iwd', 'idd', 'iii'],
+  upR: ['iiw', 'idd', 'iii'],
+  happy: ['.h.', 'h.h', '...'],
+  wide: ['iwd', 'iid', 'iid'],
+  squint: ['LLL', 'iid', 'LLL'],
 };
-const EYE_MAP = { L: C.lid, i: C.iris, w: C.glint, d: C.pupil };
+const NO_RIM = new Set(['blink', 'happy', 'squint']);
+const EYE_MAP = { L: C.lid, i: C.iris, w: C.glint, d: C.pupil, h: C.happy };
 
 function drawEye(g, kind, x, y, narrow) {
   let rows = EYES[kind] || EYES.open;
   if (narrow) rows = rows.map((r) => r.slice(1)); // far eye is foreshortened to 2px wide
   stamp(g, rows, x, y, EYE_MAP);
-  if (kind !== 'blink') paint(g, box(x, y + 3, x + rows[0].length - 1, y + 3), C.rim); // droopy lower lid
+  if (!NO_RIM.has(kind)) paint(g, box(x, y + 3, x + rows[0].length - 1, y + 3), C.rim); // droopy lower lid
+}
+
+// mouths, drawn over the grey lips
+function drawMouth(g, kind) {
+  const set = (pts, c) => { for (const [x, y] of pts) g[y][x] = c; };
+  if (kind === 'tongue') { // open, panting grin with a pink tongue hanging past the chin
+    set([[47, 27], [46, 27], [45, 28], [44, 28], [43, 28], [42, 28], [41, 28], [40, 27]], C.mouth);
+    paint(g, any(box(42, 29, 45, 31), box(43, 32, 44, 32)), C.tongue);
+    set([[43, 30], [43, 31]], C.tongueDk);
+    set([[44, 29], [45, 29]], C.tongueHi);
+  } else if (kind === 'o') { // small surprised "o"
+    set([[44, 28], [45, 28], [44, 29], [45, 29]], C.mouth);
+    set([[46, 27]], C.mouth);
+  } else { // closed, gently drooping
+    set([[46, 27], [45, 28], [44, 28], [43, 28], [42, 28]], C.mouth);
+  }
 }
 
 function drawHead(o) {
@@ -114,12 +139,14 @@ function drawHead(o) {
   // big black nose with a highlight
   paint(g, NOSE, C.nose);
   g[21][45] = C.noseHi; g[21][46] = C.noseHi; g[23][48] = C.nostril; g[23][49] = '#16181f';
-  // closed mouth line under the grey lips
-  for (const [x, y] of [[46, 27], [45, 28], [44, 28], [43, 28], [42, 28]]) g[y][x] = C.mouth;
-  // brow bumps catch the light over each eye
-  for (const [x, y] of [[29, 15], [30, 14], [31, 14], [32, 15], [38, 14], [39, 14], [40, 15]]) g[y][x] = SH[1];
-  drawEye(g, o.eyes, 29, 16, false);
-  drawEye(g, o.eyes, 39, 16, true);
+  drawMouth(g, o.mouth);
+  // brow bumps catch the light over each eye (raised when he's puzzled or attentive)
+  const browUp = o.eyes === 'wide' || o.ears === 'lift' ? 1 : 0;
+  for (const [x, y] of [[29, 15], [30, 14], [31, 14], [32, 15]]) g[y - browUp][x] = SH[1];
+  for (const [x, y] of [[38, 14], [39, 14], [40, 15]]) g[y - (o.eyes === 'wide' ? 0 : browUp)][x] = SH[1];
+  const [nearEye, farEye] = o.eyes === 'confused' ? ['wide', 'squint'] : [o.eyes, o.eyes];
+  drawEye(g, nearEye, 29, 16, false);
+  drawEye(g, farEye, 39, 16, true);
   // red collar under the chin with a silver buckle and hanging clip
   const top = (x) => 31.5 + (x - 26) * 0.1;
   const collar = (x, y) => x >= 25 && x <= 45 && y >= Math.round(top(x)) && y <= Math.round(top(x)) + 2;
@@ -127,7 +154,8 @@ function drawHead(o) {
   stamp(cg, ['ss', 'sd', 'ss', '.s'], 36, 33, { s: C.silver, d: C.silverDk });
   compose(g, cg, C.line);
   // near ear: long, heavy, wavy; hangs from high on the skull down to the chest
-  const ear = fluff(layer(NEAR_EAR, fur(19, 26, 8, 16, { bias: 0.1 })), (x, y) => y > 14 && x < 26, 0.35);
+  let ear = fluff(layer(NEAR_EAR, fur(19, 26, 8, 16, { bias: 0.1 })), (x, y) => y > 14 && x < 26, 0.35);
+  if (o.ears === 'lift') ear = shift(rotate(ear, o.earSwing ?? 10, 24, 12), 0, -2); // perked at the base, swings out
   compose(g, shift(ear, 0, o.earDrop || 0), C.line);
   return g;
 }
@@ -158,6 +186,25 @@ function drawBody(o) {
   return fluff(g, (x, y) => y > 34 && y < 59);
 }
 
+// sound waves (listening), thought dots (thinking) and a "?" (confused), outside the dog
+function effects(o) {
+  const g = canvas();
+  if (o.waves) {
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      for (const [cx, side] of [[14, -1], [50, 1]]) {
+        const dx = x + 0.5 - cx, dy = y + 0.5 - 21, r = Math.hypot(dx, dy);
+        if (Math.sign(dx) !== side || Math.abs(dy) > Math.abs(dx) * 0.7) continue;
+        if (Math.abs(r - 7) < 0.6 || (o.waves > 1 && Math.abs(r - 10.5) < 0.6)) g[y][x] = C.wave;
+      }
+    }
+  }
+  if (o.dots) for (let i = 0; i < o.dots; i++) paint(g, box(45 + i * 5, 3, 46 + i * 5, 4), C.dot);
+  if (o.question != null) {
+    stamp(g, ['.####.', '##..##', '....##', '...##.', '..##..', '..##..', '......', '..##..', '..##..'], 52, 1 + o.question, { '#': C.question });
+  }
+  return P.outlined(g);
+}
+
 function drawPet(o) {
   const g = drawBody(o);
   let head = drawHead(o);
@@ -165,6 +212,7 @@ function drawPet(o) {
   head = shift(head, 0, o.bob || 0);
   compose(g, head, C.line);
   const out = P.outlined(g, C.outline);
+  compose(out, effects(o));
   paint(out, (x, y) => !out[y][x] && ell(31, 61.3, 22, 2.4)(x, y), C.shadow);
   return out;
 }
@@ -174,6 +222,28 @@ const MOODS = {
   idle: [
     { tail: 0 }, { tail: 1, bob: 1 }, { tail: 2, bob: 1, earDrop: 1 },
     { tail: 1, earDrop: 1 }, { tail: 0, eyes: 'half' }, { tail: 0, eyes: 'blink' },
+  ],
+  // Listening: ears lifted a little, head tilted, sound waves pulse, one ear twitch.
+  listening: [
+    { ears: 'lift', tilt: 8, waves: 1, tail: 1 },
+    { ears: 'lift', tilt: 8, waves: 2, tail: 1 },
+    { ears: 'lift', earSwing: 14, tilt: 9, waves: 1, tail: 2, bob: 1 },
+    { ears: 'lift', tilt: 8, waves: 2, tail: 2 },
+  ],
+  // Thinking: eyes wander up-left, up, up-right while the dots fill in.
+  thinking: [
+    { eyes: 'upL', dots: 1, tail: 1 }, { eyes: 'up', dots: 2, tail: 1 },
+    { eyes: 'upR', dots: 3, tail: 1 }, { eyes: 'up', dots: 0, tail: 1, bob: 1 },
+  ],
+  // Answering: happy eyes, tongue out, fast stub wag and a little hop.
+  answering: [
+    { eyes: 'happy', mouth: 'tongue', tail: 2 }, { eyes: 'happy', mouth: 'tongue', tail: 3, bob: -1 },
+    { eyes: 'happy', mouth: 'tongue', tail: 2, bob: -2 }, { eyes: 'happy', mouth: 'tongue', tail: 3, bob: -1 },
+  ],
+  // Confused: head tilts the other way, one brow up, "?" bobs.
+  confused: [
+    { eyes: 'confused', mouth: 'o', tilt: -8, question: 1 }, { eyes: 'confused', mouth: 'o', tilt: -11, question: 0 },
+    { eyes: 'confused', mouth: 'o', tilt: -12, question: 0, earDrop: 1 }, { eyes: 'confused', mouth: 'o', tilt: -9, question: 1 },
   ],
 };
 

@@ -143,7 +143,11 @@ Task: see `DUSTER.md` (moved from `dist/` so it is kept in git).
   - `tools/make-duster.js` draws him in code, sitting in a 3/4 view and facing right, and writes to `assets/pets/duster/`.
   - Look: glossy black fur in 4 tones with blue-grey curl shine, a bumpy curly outline, a long wavy ear down to the chest, a grizzled grey muzzle and chin, brown half-lidded eyes with a white glint, a big black nose, a red collar with a silver clip, grey-tipped paws, a light-grey outline and a soft shadow.
   - Idle has 6 frames: a breathing bob (the heavy ear lags a frame behind), a lazy tail-stub wag and a slow blink.
-- [ ] Step 3: the other moods.
+- [x] **Step 3: the other moods** (4 frames each).
+  - Listening: ears lifted a little, head tilted toward the sound, blue sound waves and a small bob.
+  - Thinking: eyes looking up-left, up and up-right, with "…" dots that build up one at a time.
+  - Answering: happy closed eyes, an open grin with a pink tongue, a fast tail wag and a bounce.
+  - Confused: one eye wide and one squinting, a small "o" mouth, the head tilted the other way and a yellow "?".
 - [ ] Step 4: icons from Duster's face.
 - [ ] Step 5: rebuild Setup.exe.
 
