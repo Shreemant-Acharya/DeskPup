@@ -1,11 +1,10 @@
 {
-  "name": "Bolt (default)",
+  "name": "Biscuit (default)",
   "fps": {
-    "idle": 4,
+    "idle": 5,
     "listening": 6,
-    "thinking": 6,
+    "thinking": 4,
     "answering": 8,
     "confused": 4
-  },
-  "scale": 4
+  }
 }

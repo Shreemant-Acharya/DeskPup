@@ -5,7 +5,10 @@
 Done:
 - Pet window: frameless, transparent, always on top (`screen-saver` level, re-asserted on blur), skips the taskbar, and lets clicks through except over the pet, buttons and bubble.
 - Drag the pet anywhere; it stays on screen and its position is remembered.
-- Original pixel robot-dog sprites: `tools/make-pet.js` generates the PNG frames for idle, listening, thinking, answering and confused, plus the app and tray icons.
+- Default pet "Biscuit", an original 64×64 pixel-art white Labrador puppy, shown pixelated at 2× by default. `node tools/make-pet.js` draws it pixel by pixel in code and writes:
+  - Frames: idle ×8 (breathing bob, tail wag, blink), listening ×4 (perked ears, head tilt, sound waves), thinking ×4 (eyes up, "…" dots), answering ×4 (happy eyes, tongue out, fast wag) and confused ×4 (head tilt, "?").
+  - The app and tray icons, plus preview sheets in `tools/out/`.
+  - Look: creamy fur in cream shading, darker cream floppy ears, dark-brown outline, red collar with a gold tag, and a soft shadow.
 - Click the pet for ✏️ Type / 🎤 Voice; Esc or clicking again hides them.
 - Type mode: Enter solves; ↑/↓ browse the last 20 entries (this session only).
 - Parser and solver (`src/core/`, math.js):

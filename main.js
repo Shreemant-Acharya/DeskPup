@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, screen, clipboard, nativeImage, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -13,7 +13,7 @@ const DEFAULTS = {
   decimals: 2,
   bubbleTimeout: 8,          // seconds
   pet: 'default',
-  petScale: 4,               // 32px sprite x scale
+  petScale: 4,               // display size = 32px x scale (the 64px sprite at half that)
   hotkeyType: 'Control+Shift+Space',
   hotkeyVoice: 'Control+Shift+M',
   startWithWindows: false,
@@ -182,7 +182,7 @@ function buildTrayMenu() {
     { label: win && win.isVisible() ? 'Hide DeskPup' : 'Show DeskPup', click: togglePet },
     { label: 'Type a calculation', click: () => openMode('type') },
     { type: 'separator' },
-    { label: 'Settings…', click: openSettings },
+    { label: 'Settingsâ€¦', click: openSettings },
     { label: 'Start with Windows', type: 'checkbox', checked: !!settings.startWithWindows, click: (i) => setStartWithWindows(i.checked) },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
@@ -192,7 +192,7 @@ function buildTrayMenu() {
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
   tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16, quality: 'best' }));
-  tray.setToolTip('DeskPup — Ctrl+Shift+Space to type');
+  tray.setToolTip('DeskPup â€” Ctrl+Shift+Space to type');
   tray.on('click', togglePet);
   buildTrayMenu();
 }
