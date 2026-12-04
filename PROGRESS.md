@@ -148,7 +148,7 @@ Task: see `DUSTER.md` (moved from `dist/` so it is kept in git).
   - Thinking: eyes looking up-left, up and up-right, with "…" dots that build up one at a time.
   - Answering: happy closed eyes, an open grin with a pink tongue, a fast tail wag and a bounce.
   - Confused: one eye wide and one squinting, a small "o" mouth, the head tilted the other way and a yellow "?".
-- [ ] Step 4: icons from Duster's face.
+- [x] **Step 4: icons from Duster's face.** `node tools/make-duster.js --icons` writes `assets/icon.png`, `tray.png` and `icon.ico` (used by the app, the tray and the installer). They show his head with open eyes, a grey muzzle, his tongue out and the red collar. `make-pet.js` writes Biscuit's icons only when given `--icons`.
 - [ ] Step 5: rebuild Setup.exe.
 
 ## Next

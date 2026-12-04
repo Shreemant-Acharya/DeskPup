@@ -251,6 +251,6 @@ const MOODS = {
 const count = P.writeFrames(OUT, MOODS, drawPet, {
   name: 'Duster', fps: { idle: 3, listening: 6, thinking: 4, answering: 8, confused: 4 },
 });
-if (process.argv.includes('--icons')) P.writeIcons(squareCrop(P.outlined(drawHead({}), C.outline)));
+if (process.argv.includes('--icons')) P.writeIcons(squareCrop(P.outlined(drawHead({ mouth: 'tongue' }), C.outline)));
 P.writePreviews('preview-duster', MOODS, drawPet);
 console.log(`Wrote ${count} frames to ${path.relative(ROOT, OUT)} + tools/out/preview-duster-{dark,light}.png`);
