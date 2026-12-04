@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self'; script-src 'self'">
+  <title>DeskPup</title>
+  <link rel="stylesheet" href="pet.css">
+</head>
+<body>
+  <div id="stage">
+    <img id="pet" class="hit" alt="" draggable="false">
+
+    <div id="menu" class="hidden">
+      <button id="btnType" class="hit chip" title="Type a calculation (Ctrl+Shift+Space)">✏️ Type</button>
+      <button id="btnVoice" class="hit chip" title="Speak a calculation (Ctrl+Shift+M)">🎤 Voice</button>
+    </div>
+
+    <div id="inputWrap" class="hidden hit">
+      <input id="q" type="text" spellcheck="false" autocomplete="off" placeholder="1500 mm to ft">
+    </div>
+
+    <div id="bubble" class="hidden hit">
+      <div id="bMain"></div>
+      <div id="bOthers"></div>
+      <div id="bNote"></div>
+    </div>
+  </div>
+  <script src="pet.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>DeskPup Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <h1>DeskPup Settings</h1>
+
+  <section>
+    <h2>Answers</h2>
+    <label class="row">Decimal places
+      <select id="decimals"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+    </label>
+    <label class="row">Bubble stays for
+      <span><input id="bubbleTimeout" type="number" min="2" max="60" step="1"> s</span>
+    </label>
+  </section>
+
+  <section>
+    <h2>Pet</h2>
+    <label class="row">Size
+      <select id="petScale"><option value="2">Small</option><option value="3">Medium</option><option value="4">Large</option><option value="5">Extra large</option><option value="6">Huge</option></select>
+    </label>
+    <p class="muted">Custom pets arrive in Phase 4.</p>
+  </section>
+
+  <section>
+    <h2>Hotkeys</h2>
+    <label class="row">Type
+      <input id="hotkeyType" class="hk" readonly title="Click, then press the new shortcut">
+    </label>
+    <label class="row">Voice
+      <input id="hotkeyVoice" class="hk" readonly title="Click, then press the new shortcut">
+    </label>
+    <p class="muted">Click a box, then press the new key combination (use Ctrl, Alt or Shift).</p>
+    <p id="hkErr" class="err"></p>
+  </section>
+
+  <section>
+    <h2>System</h2>
+    <label class="row check"><input id="startWithWindows" type="checkbox"> Start with Windows</label>
+  </section>
+
+  <p id="saved" class="saved"></p>
+  <script src="settings.js"></script>
+</body>
+</html>

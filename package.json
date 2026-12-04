@@ -1,0 +1,37 @@
+{
+  "name": "deskpup",
+  "productName": "DeskPup",
+  "version": "1.0.0",
+  "description": "A pixel robot dog that lives on your desktop and does your measurements.",
+  "main": "main.js",
+  "author": "DeskPup",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/parser.test.js",
+    "make-pet": "node tools/make-pet.js",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "mathjs": "^15.3.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.deskpup.desktop",
+    "productName": "DeskPup",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "preload.js", "src/**/*", "renderer/**/*", "assets/**/*", "package.json"],
+    "win": { "target": "nsis", "icon": "assets/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "DeskPup"
+    }
+  }
+}
