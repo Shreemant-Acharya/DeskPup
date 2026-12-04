@@ -113,6 +113,9 @@ const EYES = {
   blink: ['......', '......', '......', 'e....e', '.eeee.', '......', '......'],
   happy: ['......', '......', '.eeee.', 'e....e', '......', '......', '......'],
   up: ['.eeee.', 'ewweee', 'ewweHe', 'ewwwee', 'ewwwwe', 'ewwwwe', '.eeee.'],
+  upL: ['.eeee.', 'eeewwe', 'eHewwe', 'eewwwe', 'ewwwwe', 'ewwwwe', '.eeee.'],
+  upR: ['.eeee.', 'ewweee', 'ewweHe', 'ewweee', 'ewwwwe', 'ewwwwe', '.eeee.'],
+  half: ['......', '......', 'eeeeee', 'eHHeee', 'eeeege', 'eeeeee', '.eeee.'],
 };
 const EYE_MAP = { e: C.eye, H: C.eyeHi, g: C.eyeGlint, w: C.sclera };
 const MOUTHS = { // origin (21,30), 12 wide; m = mouth line, t/T = tongue
@@ -246,29 +249,34 @@ function drawPet(o) {
 }
 
 const MOODS = {
+  // 2-6 frames per mood (Plan.md). Idle: slow breathing wag with a blink at the end of the loop.
   idle: [
-    { tail: 0 }, { tail: 1 }, { tail: 2, bob: 1 }, { tail: 2, bob: 1 },
-    { tail: 1, bob: 1 }, { tail: 0 }, { tail: 0, eyes: 'blink' }, { tail: 1 },
+    { tail: 0 }, { tail: 1, bob: 1 }, { tail: 2, bob: 1 },
+    { tail: 1 }, { tail: 0, eyes: 'half' }, { tail: 0, eyes: 'blink' },
   ],
+  // Listening: ears up, head tilted, sound waves pulse, one ear twitch.
   listening: [
     { ears: 'perk', tilt: 7, mouth: 'w', waves: 1, tail: 1 },
     { ears: 'perk', tilt: 7, mouth: 'w', waves: 2, tail: 1 },
-    { ears: 'perk', tilt: 7, mouth: 'w', waves: 1, tail: 2 },
+    { ears: 'perk', tilt: 8, mouth: 'w', waves: 1, tail: 2, bob: 1 },
     { ears: 'perk', tilt: 7, mouth: 'w', waves: 2, tail: 2 },
   ],
+  // Thinking: eyes wander up-left, up, up-right while the dots fill in.
   thinking: [
-    { eyes: 'up', mouth: 'w', dots: 1, tail: 1 }, { eyes: 'up', mouth: 'w', dots: 2, tail: 1 },
-    { eyes: 'up', mouth: 'w', dots: 3, tail: 1 }, { eyes: 'up', mouth: 'w', dots: 0, tail: 1 },
+    { eyes: 'upL', mouth: 'w', dots: 1, tail: 1 }, { eyes: 'up', mouth: 'w', dots: 2, tail: 1 },
+    { eyes: 'upR', mouth: 'w', dots: 3, tail: 1 }, { eyes: 'up', mouth: 'w', dots: 0, tail: 1, bob: 1 },
   ],
+  // Answering: happy eyes, tongue out, fast wag and a little hop.
   answering: [
-    { eyes: 'happy', mouth: 'tongue', tail: 0 }, { eyes: 'happy', mouth: 'tongue', tail: 3, bob: 1 },
-    { eyes: 'happy', mouth: 'tongue', tail: 0, bob: 1 }, { eyes: 'happy', mouth: 'tongue', tail: 3 },
+    { eyes: 'happy', mouth: 'tongue', tail: 0 }, { eyes: 'happy', mouth: 'tongue', tail: 3, bob: -1 },
+    { eyes: 'happy', mouth: 'tongue', tail: 0, bob: -2 }, { eyes: 'happy', mouth: 'tongue', tail: 3, bob: -1 },
   ],
+  // Confused: head tilt, one brow up, the "?" bobs.
   confused: [
     { eyes: 'confused', mouth: 'o', tilt: -10, question: 1, tail: 1 },
-    { eyes: 'confused', mouth: 'o', tilt: -10, question: 0, tail: 1 },
+    { eyes: 'confused', mouth: 'o', tilt: -12, question: 0, tail: 1 },
     { eyes: 'confused', mouth: 'o', tilt: -10, question: 1, tail: 1 },
-    { eyes: 'confused', mouth: 'o', tilt: -10, question: 0, tail: 1, bob: 1 },
+    { eyes: 'confused', mouth: 'o', tilt: -8, question: 2, tail: 1, bob: 1 },
   ],
 };
 
@@ -334,19 +342,25 @@ for (const [mood, frames] of Object.entries(MOODS)) {
   frames.forEach((f, i) => { fs.writeFileSync(path.join(OUT, `${mood}_${i + 1}.png`), pngGrid(drawPet(f))); count++; });
 }
 fs.writeFileSync(path.join(OUT, 'pet.json'), JSON.stringify({
-  name: 'Biscuit (default)', fps: { idle: 5, listening: 6, thinking: 4, answering: 8, confused: 4 },
+  name: 'Biscuit (default)', fps: { idle: 3, listening: 6, thinking: 4, answering: 8, confused: 4 },
 }, null, 2));
 
-// icons: the whole pup when big, just the happy face when small
+// icons: the puppy's happy face at every size (installer, Start menu, taskbar, tray, window)
 const assets = path.join(ROOT, 'assets');
-const full = drawPet({ eyes: 'happy', mouth: 'tongue', tail: 1 });
 const face = squareCrop(outlined(drawHead({ eyes: 'happy', mouth: 'tongue' })));
-fs.writeFileSync(path.join(assets, 'icon.png'), pngGrid(full, 4));
-fs.writeFileSync(path.join(assets, 'tray.png'), resized(face, 32));
-fs.writeFileSync(path.join(assets, 'icon.ico'), ico([
-  ...[16, 24, 32, 48].map((size) => ({ size, data: resized(face, size) })),
-  ...[64, 128, 256].map((size) => ({ size, data: pngGrid(full, size / S) })),
-]));
+// Small sizes are area-averaged; big ones are scaled by a whole number (crisp pixels) and centred.
+function faceIcon(size) {
+  const k = Math.floor(size / face.length);
+  if (k < 1) return resized(face, size);
+  const off = Math.floor((size - face.length * k) / 2);
+  return encode(size, size, (x, y) => {
+    const gx = Math.floor((x - off) / k), gy = Math.floor((y - off) / k);
+    return rgba(x >= off && y >= off && face[gy] && face[gy][gx]);
+  });
+}
+fs.writeFileSync(path.join(assets, 'icon.png'), faceIcon(256));
+fs.writeFileSync(path.join(assets, 'tray.png'), faceIcon(32));
+fs.writeFileSync(path.join(assets, 'icon.ico'), ico([16, 20, 24, 32, 40, 48, 64, 128, 256].map((size) => ({ size, data: faceIcon(size) }))));
 
 // preview sheets on dark and light backgrounds
 const rows = Object.entries(MOODS), cols = Math.max(...rows.map(([, f]) => f.length));

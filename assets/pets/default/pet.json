@@ -1,7 +1,7 @@
 {
   "name": "Biscuit (default)",
   "fps": {
-    "idle": 5,
+    "idle": 3,
     "listening": 6,
     "thinking": 4,
     "answering": 8,

@@ -20,7 +20,12 @@ contextBridge.exposeInMainWorld('pup', {
   onMode: on('mode'),
   onBlur: on('blur'),
   onSettings: on('settings'),
+  onHistory: on('history'),
+  getHistory: () => ipcRenderer.invoke('get-history'),
+  addHistory: (q, r) => ipcRenderer.send('add-history', { q, r }),
   // settings window
   getSettings: () => ipcRenderer.invoke('get-settings'),
   saveSettings: (patch) => ipcRenderer.invoke('save-settings', patch),
+  listPets: () => ipcRenderer.invoke('list-pets'),
+  openPetsFolder: () => ipcRenderer.invoke('open-pets-folder'),
 });

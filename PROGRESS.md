@@ -6,7 +6,7 @@ Done:
 - Pet window: frameless, transparent, always on top (`screen-saver` level, re-asserted on blur), skips the taskbar, and lets clicks through except over the pet, buttons and bubble.
 - Drag the pet anywhere; it stays on screen and its position is remembered.
 - Default pet "Biscuit", an original 64×64 pixel-art white Labrador puppy, shown pixelated at 2× by default. `node tools/make-pet.js` draws it pixel by pixel in code and writes:
-  - Frames: idle ×8 (breathing bob, tail wag, blink), listening ×4 (perked ears, head tilt, sound waves), thinking ×4 (eyes up, "…" dots), answering ×4 (happy eyes, tongue out, fast wag) and confused ×4 (head tilt, "?").
+  - Frames: idle ×6 (breathing bob, tail wag, blink), listening ×4 (perked ears, head tilt, sound waves), thinking ×4 (eyes up, "…" dots), answering ×4 (happy eyes, tongue out, fast wag) and confused ×4 (head tilt, "?").
   - The app and tray icons, plus preview sheets in `tools/out/`.
   - Look: creamy fur in cream shading, darker cream floppy ears, dark-brown outline, red collar with a gold tag, and a soft shadow.
 - Click the pet for ✏️ Type / 🎤 Voice; Esc or clicking again hides them.
@@ -78,11 +78,64 @@ Done:
     - "12.5 feet by 10 feet" gave 125 sq ft.
     - Esc mid-speech restored the box, clicking again stopped it, and a blocked mic showed the hint.
 
+## Phase 4 — Polish, custom pets, settings, history, installer ✅ (2026-12-04)
+
+Done:
+- **Pet animations polished.** Idle is now 6 frames. Each mood has its own speed.
+- **Custom PNG pets** live in `%APPDATA%\DeskPup\pets\<name>\`:
+  - `idle_1.png…` is required.
+  - `listening_`, `thinking_`, `answering_` and `confused_` frames are optional; any that are missing fall back to idle.
+  - An optional `pet.json` sets `name`, `fps` (a number or one per mood) and `scale` (0.5–2).
+  - Settings has a pet dropdown, ↻ Refresh list and Open pets folder.
+- **Settings window:**
+  - Decimals and bubble timeout.
+  - Pet and size.
+  - Test microphone.
+  - Hotkeys.
+  - Start with Windows.
+  - Recent answers.
+- **History:**
+  - The last 20 answers are saved to `%APPDATA%\DeskPup\history.json`.
+  - They are shown under the tray's **Recent answers**; click one to copy it.
+- **Position** is remembered and clamped to a visible screen.
+- **Start with Windows** uses the HKCU Run key (`app.deskpup.desktop`), which points at the installed exe.
+- **Icon:** the puppy's face is used for the installer, the app exe, the tray and the Start menu / desktop shortcuts.
+- **Installer:**
+  - NSIS per-user, x64, unsigned.
+  - Output: `dist\DeskPup-Setup-1.0.0.exe`.
+  - Installs to `%LOCALAPPDATA%\Programs\DeskPup`.
+- **Offline bundling:** asarUnpack covers:
+  - tesseract.js, tesseract.js-core and every one of their dependencies (only half were unpacked at first, so the worker crashed in the installed app).
+  - `eng.traineddata`.
+  - The Vosk model and vosk-browser.
+- **OCR hardening:**
+  - 30 s timeout.
+  - Clean worker shutdown.
+  - `e o h` added to the whitelist.
+  - "f86t" and similar misreads become `feet`.
+- **README.md:** a one-page guide for her, covering install (with the SmartScreen "More info → Run anyway" steps), usage, the tray, settings and custom pets.
+- **Tests:** `npm test` passes 22/22.
+- **Checks on the installed app**, with network blocked and every request logged; 0 network requests were made:
+  - Typed:
+    - `5'3" to mm` gave 1600.2 mm.
+    - "fifteen hundred mm to feet" gave 4.92 ft.
+  - Snips:
+    - `1500 mm to feet` gave 4.92 ft.
+    - `1'6" to cm` gave 45.72 cm.
+    - `12.5 ft x 10 ft` gave 125 sq ft.
+  - Voice: "1500 mm to feet" gave 4.92 ft.
+  - A custom PNG pet folder swapped the pet.
+  - Pet, Start with Windows and window position all persisted across a restart.
+- **Not literally done:**
+  - Wi-Fi was not switched off; a dead proxy plus network logging stood in for it.
+  - The PC was not rebooted; the Run registry entry was checked instead.
+  - Both still need a real check.
+
 ## Next
 
-- **Phase 4:**
-  - Custom pets from `%APPDATA%/DeskPup/pets/<name>/`, with a pet dropdown and an open-folder button in Settings.
-  - History saved between sessions and shown in the tray.
-  - Mic test.
-  - NSIS `Setup.exe` in `dist/`.
-  - One-page README.
+- Real checks:
+  - Reboot to confirm the auto-start.
+  - Test once with Wi-Fi off.
+- Possible extras:
+  - Code-signing, to avoid SmartScreen.
+  - An auto-update story.

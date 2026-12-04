@@ -1,12 +1,14 @@
 'use strict';
 /* global pup */
 const $ = (id) => document.getElementById(id);
-let savedTimer = null;
+let savedTimer = null, current = null;
 
 function render(s) {
   $('decimals').value = String(s.decimals);
   $('bubbleTimeout').value = s.bubbleTimeout;
   $('petScale').value = String(s.petScale);
+  current = s;
+  if ($('pet').options.length) $('pet').value = s.pet;
   $('hotkeyType').value = pretty(s.hotkeyType);
   $('hotkeyVoice').value = pretty(s.hotkeyVoice);
   $('hotkeyType').dataset.acc = s.hotkeyType;
@@ -27,6 +29,73 @@ async function save(patch) {
 $('decimals').addEventListener('change', (e) => save({ decimals: +e.target.value }));
 $('bubbleTimeout').addEventListener('change', (e) => save({ bubbleTimeout: +e.target.value }));
 $('petScale').addEventListener('change', (e) => save({ petScale: +e.target.value }));
+$('pet').addEventListener('change', (e) => save({ pet: e.target.value }));
+
+// ---- pets ----
+async function loadPets() {
+  const pets = await pup.listPets();
+  $('pet').replaceChildren(...pets.map((p) => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; return o; }));
+  $('pet').value = current && pets.some((p) => p.id === current.pet) ? current.pet : 'default';
+}
+$('openPets').addEventListener('click', () => pup.openPetsFolder());
+$('reloadPets').addEventListener('click', loadPets);
+window.addEventListener('focus', loadPets); // pick up folders added while the window was open
+
+// ---- microphone test ----
+let mic = null;
+async function micStart() {
+  $('micMsg').textContent = 'Listening… say something.';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new AudioContext();
+    const an = ctx.createAnalyser(); an.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    const tick = () => {
+      an.getFloatTimeDomainData(buf);
+      let sum = 0; for (const v of buf) sum += v * v;
+      const level = Math.min(1, Math.sqrt(sum / buf.length) * 6);
+      peak = Math.max(peak, level);
+      $('micLevel').style.width = Math.round(level * 100) + '%';
+      mic.raf = requestAnimationFrame(tick);
+    };
+    mic = { stream, ctx, raf: 0, timer: setTimeout(() => micStop(peak), 8000) };
+    $('micTest').textContent = 'Stop';
+    tick();
+    mic.peak = () => peak;
+  } catch (e) {
+    mic = null;
+    $('micMsg').textContent = e && e.name === 'NotFoundError' ? 'No microphone found. Plug one in and try again.'
+      : 'The microphone is blocked. Allow it in Windows Settings › Privacy & security › Microphone (and "Let desktop apps access your microphone").';
+  }
+}
+function micStop(peakArg) {
+  if (!mic) return;
+  const peak = peakArg != null ? peakArg : mic.peak();
+  cancelAnimationFrame(mic.raf); clearTimeout(mic.timer);
+  mic.stream.getTracks().forEach((t) => t.stop()); mic.ctx.close();
+  mic = null;
+  $('micLevel').style.width = '0';
+  $('micTest').textContent = 'Test microphone';
+  $('micMsg').textContent = peak > 0.08 ? 'Your microphone works ✓' : 'Very quiet — check the right microphone is the Windows default, or speak closer.';
+}
+$('micTest').addEventListener('click', () => (mic ? micStop() : micStart()));
+
+// ---- history ----
+function renderHistory(h) {
+  $('history').replaceChildren(...(h || []).slice().reverse().map((x) => {
+    const li = document.createElement('li');
+    li.append(x.q + '  =  ');
+    const r = document.createElement('span'); r.className = 'r'; r.textContent = x.r; li.append(r);
+    li.title = 'Click to copy ' + x.r;
+    li.addEventListener('click', () => { navigator.clipboard.writeText(x.r).catch(() => {}); $('saved').textContent = 'Copied ' + x.r; clearTimeout(savedTimer); savedTimer = setTimeout(() => ($('saved').textContent = ''), 1500); });
+    return li;
+  }));
+}
+pup.getHistory().then(renderHistory);
+pup.onHistory(renderHistory);
+
 $('startWithWindows').addEventListener('change', (e) => save({ startWithWindows: e.target.checked }));
 
 // Hotkey capture: click a box, press a combination.
@@ -53,4 +122,4 @@ for (const id of ['hotkeyType', 'hotkeyVoice']) {
 }
 
 pup.onSettings(render);
-pup.getSettings().then(render);
+pup.getSettings().then((s) => { render(s); loadPets(); });

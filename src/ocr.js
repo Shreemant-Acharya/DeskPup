@@ -13,7 +13,7 @@ const LANG_PATH = unpacked(path.join(path.dirname(require.resolve('@tesseract.js
 const WORKER_PATH = unpacked(path.join(path.dirname(require.resolve('tesseract.js/package.json')), 'src', 'worker-script', 'node', 'index.js'));
 
 // Lowercase only: with capitals allowed, foot/inch marks get read as "I".
-const WHITELIST = `0123456789.,'"/-+x*()=: ftinmcsq`;
+const WHITELIST = `0123456789.,'"/-+x*()=: ftinmcsqeoh`; // + e o h for feet, to, inch(es)
 
 let workerP = null;
 function getWorker() {
@@ -36,14 +36,20 @@ function getWorker() {
   return workerP;
 }
 
+function withTimeout(p, ms) {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => { shutdown(); rej(new Error('timed out')); }, ms); })])
+    .finally(() => clearTimeout(t));
+}
+
 async function recognize(dataUrl) {
   const m = /^data:image\/[a-z+.-]+;base64,(.+)$/i.exec(String(dataUrl || ''));
   if (!m) return { ok: false, error: 'That paste was not an image' };
   const buf = Buffer.from(m[1], 'base64');
   if (buf.length > 20 * 1024 * 1024) return { ok: false, error: 'That snip is too big' };
   try {
-    const w = await getWorker();
-    const { data } = await w.recognize(buf);
+    // Never leave the "[reading snip…]" placeholder hanging: if the worker can't start or stalls, give up.
+    const { data } = await withTimeout((async () => (await getWorker()).recognize(buf))(), 30000);
     const text = cleanText(data && data.text);
     if (!text) return { ok: false, error: "Couldn't read any text in that snip" };
     return { ok: true, text };
@@ -53,9 +59,10 @@ async function recognize(dataUrl) {
 }
 
 async function shutdown() {
-  if (!workerP) return;
-  try { (await workerP).terminate(); } catch { /* ignore */ }
-  workerP = null;
+  const p = workerP;
+  workerP = null; // the next snip starts a fresh worker, even if this one never finished starting
+  if (!p) return;
+  try { (await p).terminate(); } catch { /* ignore */ }
 }
 
 module.exports = { recognize, cleanText, shutdown, WHITELIST };

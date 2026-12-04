@@ -15,3 +15,14 @@ input.hk.recording { border-color: #ffd35a; color: #ffd35a; }
 .err { color: #ff9a7a; font-size: 12px; margin: 6px 0 0; }
 .err:empty, .saved:empty { display: none; }
 .saved { color: #8df0a8; font-size: 12px; text-align: right; margin: 0; }
+button {
+  background: #2f3b5e; color: #fff; border: 1px solid #3c4a70; border-radius: 6px; padding: 5px 12px; font: inherit; cursor: pointer;
+}
+button:hover { background: #3a4872; }
+.meter { flex: 1; height: 10px; background: #141a2a; border: 1px solid #3c4a70; border-radius: 5px; overflow: hidden; }
+#micLevel { height: 100%; width: 0; background: linear-gradient(90deg, #5ad37a, #ffd35a); transition: width 60ms linear; }
+.history { margin: 0; padding: 0 0 0 22px; max-height: 150px; overflow-y: auto; font-size: 13px; }
+.history li { padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+.history li:hover { background: #2f3b5e; }
+.history li .r { color: #ffd35a; }
+.history:empty::before { content: 'Nothing yet.'; color: #8494b8; margin-left: -22px; }

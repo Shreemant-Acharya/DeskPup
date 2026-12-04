@@ -56,14 +56,60 @@ function loadPet(dir) {
   if (!frames.idle.length) return null;
   for (const mood of MOODS) if (!frames[mood].length) frames[mood] = frames.idle; // missing mood -> idle
   const fps = typeof meta.fps === 'number' ? Object.fromEntries(MOODS.map((m) => [m, meta.fps])) : { idle: 4, listening: 6, thinking: 6, answering: 8, confused: 4, ...(meta.fps || {}) };
-  return { frames, fps };
+  const scale = typeof meta.scale === 'number' && isFinite(meta.scale) ? Math.min(2, Math.max(0.5, meta.scale)) : 1;
+  return { frames, fps, scale };
 }
-function currentPet() { return loadPet(builtinPetDir()); }
+// Custom pets: %APPDATA%/DeskPup/pets/<folder>/ with idle_1.png, idle_2.png, ... and an optional pet.json.
+function userPetsDir() {
+  const d = path.join(app.getPath('userData'), 'pets');
+  try { fs.mkdirSync(d, { recursive: true }); } catch {}
+  return d;
+}
+function listPets() {
+  const pets = [{ id: 'default', name: 'Biscuit (built-in)' }];
+  let dirs = [];
+  try { dirs = fs.readdirSync(userPetsDir(), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch {}
+  for (const id of dirs.sort((a, b) => a.localeCompare(b))) {
+    const dir = path.join(userPetsDir(), id);
+    let files = [];
+    try { files = fs.readdirSync(dir); } catch {}
+    if (!files.some((f) => /^idle_\d+\.png$/i.test(f))) continue;
+    let name = id;
+    try { const m = JSON.parse(fs.readFileSync(path.join(dir, 'pet.json'), 'utf8')); if (m && typeof m.name === 'string' && m.name.trim()) name = m.name.trim(); } catch {}
+    pets.push({ id, name });
+  }
+  return pets;
+}
+let pet = null;
+function currentPet() {
+  let p = null;
+  if (settings.pet && settings.pet !== 'default') p = loadPet(path.join(userPetsDir(), path.basename(settings.pet)));
+  pet = p || loadPet(builtinPetDir());
+  return pet;
+}
+
+// ---------------- history ----------------
+const historyFile = () => path.join(app.getPath('userData'), 'history.json');
+let history = [];
+function loadHistory() {
+  try { const h = JSON.parse(fs.readFileSync(historyFile(), 'utf8')); history = Array.isArray(h) ? h.filter((x) => x && typeof x.q === 'string').slice(-20) : []; } catch { history = []; }
+}
+function addHistory(entry) {
+  const q = String(entry && entry.q || '').trim().slice(0, 300);
+  if (!q) return;
+  const r = String(entry && entry.r || '').slice(0, 100);
+  history = history.filter((h) => h.q !== q);
+  history.push({ q, r });
+  history = history.slice(-20);
+  try { fs.mkdirSync(path.dirname(historyFile()), { recursive: true }); fs.writeFileSync(historyFile(), JSON.stringify(history, null, 2)); } catch (e) { console.error(e); }
+  for (const w of [win, settingsWin]) if (w) w.webContents.send('history', history);
+  if (tray) buildTrayMenu();
+}
 
 // ---------------- geometry ----------------
 // The window is larger than the pet: room for the bubble on either side and buttons/input above/below.
 const SIDE = 340, TOP = 120, BOTTOM = 132; // TOP/BOTTOM leave room for the input box plus a strip of snip thumbnails
-const petSize = () => 32 * settings.petScale;
+const petSize = () => Math.round(32 * settings.petScale * ((pet && pet.scale) || 1));
 const winSize = () => ({ width: petSize() + SIDE * 2, height: petSize() + TOP + BOTTOM });
 const petOffset = () => ({ x: SIDE, y: TOP });
 
@@ -163,6 +209,10 @@ ipcMain.handle('ocr', (_e, dataUrl) => ocr.recognize(dataUrl));
 ipcMain.handle('voice-words', () => VOICE_WORDS);
 ipcMain.handle('voice-clean', (_e, text) => voiceToDisplay(String(text || ''), convertNumberWords));
 ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text)));
+ipcMain.handle('get-history', () => history);
+ipcMain.on('add-history', (_e, entry) => addHistory(entry));
+ipcMain.handle('list-pets', () => listPets());
+ipcMain.handle('open-pets-folder', () => shell.openPath(userPetsDir()));
 ipcMain.on('focus-me', () => { if (win) { win.show(); win.focus(); } });
 
 // ---------------- hotkeys ----------------
@@ -192,9 +242,13 @@ function togglePet() {
   buildTrayMenu();
 }
 function buildTrayMenu() {
+  if (!tray) return;
   const menu = Menu.buildFromTemplate([
     { label: win && win.isVisible() ? 'Hide DeskPup' : 'Show DeskPup', click: togglePet },
     { label: 'Type a calculation', click: () => openMode('type') },
+    { label: 'Recent answers', submenu: history.length
+      ? history.slice().reverse().map((h) => ({ label: trayLabel(h), click: () => clipboard.writeText(h.r || h.q) }))
+      : [{ label: '(none yet)', enabled: false }] },
     { type: 'separator' },
     { label: 'Settings…', click: openSettings },
     { label: 'Start with Windows', type: 'checkbox', checked: !!settings.startWithWindows, click: (i) => setStartWithWindows(i.checked) },
@@ -203,10 +257,14 @@ function buildTrayMenu() {
   ]);
   tray.setContextMenu(menu);
 }
+function trayLabel(h) {
+  const t = h.r ? `${h.q}  =  ${h.r}` : h.q;
+  return (t.length > 60 ? t.slice(0, 59) + '…' : t).replace(/&/g, '&&');
+}
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
   tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16, quality: 'best' }));
-  tray.setToolTip('DeskPup â€” Ctrl+Shift+Space to type');
+  tray.setToolTip('DeskPup — Ctrl+Shift+Space to type. Click a recent answer in the menu to copy it.');
   tray.on('click', togglePet);
   buildTrayMenu();
 }
@@ -224,7 +282,7 @@ function publicSettings() { return { ...settings, hotkeyErrors }; }
 function openSettings() {
   if (settingsWin) { settingsWin.show(); settingsWin.focus(); return; }
   settingsWin = new BrowserWindow({
-    width: 440, height: 560, resizable: false, maximizable: false, minimizable: false, title: 'DeskPup Settings',
+    width: 460, height: 760, resizable: false, maximizable: false, minimizable: false, title: 'DeskPup Settings',
     icon: path.join(__dirname, 'assets', 'icon.png'), autoHideMenuBar: true, backgroundColor: '#1b2235',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -241,12 +299,15 @@ ipcMain.handle('save-settings', (_e, patch) => {
   if (patch.petScale != null) clean.petScale = Math.min(6, Math.max(2, Math.round(+patch.petScale)));
   if (typeof patch.hotkeyType === 'string') clean.hotkeyType = patch.hotkeyType;
   if (typeof patch.hotkeyVoice === 'string') clean.hotkeyVoice = patch.hotkeyVoice;
+  if (typeof patch.pet === 'string' && listPets().some((p) => p.id === patch.pet)) clean.pet = patch.pet;
   Object.assign(settings, clean);
   saveSettings();
   if (clean.hotkeyType !== prev.hotkeyType || clean.hotkeyVoice !== prev.hotkeyVoice) registerHotkeys();
   if (patch.startWithWindows != null && !!patch.startWithWindows !== prev.startWithWindows) setStartWithWindows(patch.startWithWindows);
   if (win) {
-    if (settings.petScale !== prev.petScale) { const p = { x: prev.x ?? petPos().x, y: prev.y ?? petPos().y }; const c = clampPet(p.x, p.y); placeWindowForPet(c.x, c.y); sendLayout(); }
+    const petChanged = clean.pet != null && clean.pet !== prev.pet;
+    if (petChanged) win.webContents.send('pet', currentPet());
+    if (petChanged || settings.petScale !== prev.petScale) { const p = petPos(); const c = clampPet(p.x, p.y); placeWindowForPet(c.x, c.y); settings.x = c.x; settings.y = c.y; saveSettings(); sendLayout(); }
     win.webContents.send('settings', settings);
   }
   return publicSettings();
@@ -269,6 +330,10 @@ function setupVoice() {
 
 app.whenReady().then(() => {
   loadSettings();
+  loadHistory();
+  currentPet(); // sets the pet size before the window is made
+  userPetsDir();
+  if (settings.startWithWindows) setStartWithWindows(true); // keep the Run entry pointing at this install
   setupVoice();
   createPetWindow();
   createTray();

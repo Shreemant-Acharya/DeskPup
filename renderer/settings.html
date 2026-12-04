@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' mediastream:">
   <title>DeskPup Settings</title>
   <link rel="stylesheet" href="settings.css">
 </head>
@@ -24,7 +24,23 @@
     <label class="row">Size
       <select id="petScale"><option value="2">Small</option><option value="3">Medium</option><option value="4">Large</option><option value="5">Extra large</option><option value="6">Huge</option></select>
     </label>
-    <p class="muted">Custom pets arrive in Phase 4.</p>
+    <label class="row">Pet
+      <select id="pet"></select>
+    </label>
+    <div class="row">
+      <button id="openPets" type="button">Open pets folder</button>
+      <button id="reloadPets" type="button" title="Look in the pets folder again">↻ Refresh list</button>
+    </div>
+    <p class="muted">To add a pet, make a folder inside the pets folder with PNG frames named idle_1.png, idle_2.png, … (and optionally listening_1.png, thinking_1.png, answering_1.png, confused_1.png). Then press Refresh and pick it here.</p>
+  </section>
+
+  <section>
+    <h2>Microphone</h2>
+    <div class="row">
+      <button id="micTest" type="button">Test microphone</button>
+      <div class="meter"><div id="micLevel"></div></div>
+    </div>
+    <p id="micMsg" class="muted">Press the button and say something — the bar should move.</p>
   </section>
 
   <section>
@@ -42,6 +58,12 @@
   <section>
     <h2>System</h2>
     <label class="row check"><input id="startWithWindows" type="checkbox"> Start with Windows</label>
+  </section>
+
+  <section>
+    <h2>Recent answers</h2>
+    <ol id="history" class="history"></ol>
+    <p class="muted">Click one to copy the answer. In the Type box, ↑ and ↓ bring back earlier questions.</p>
   </section>
 
   <p id="saved" class="saved"></p>

@@ -22,6 +22,8 @@ test('cleanText tidies OCR output', () => {
   assert.equal(cleanText(`10'6" x 12'`), `10'6" x 12'`);
   assert.equal(cleanText('5 in to mm'), '5 in to mm');
   assert.equal(cleanText('3 ft 2 in'), '3 ft 2 in');
+  assert.equal(cleanText('1500 mm to f86t'), '1500 mm to feet');
+  assert.equal(cleanText('1500 mm to feet'), '1500 mm to feet');
 });
 
 test('cleaned OCR text solves', () => {

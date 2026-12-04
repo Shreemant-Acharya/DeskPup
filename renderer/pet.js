@@ -235,8 +235,6 @@ async function stopVoice(reason) {
   pup.focusMe(); q.focus();
   q.setSelectionRange(caret, caret);
   const full = q.value.trim();
-  if (history[history.length - 1] !== full) history.push(full);
-  if (history.length > 20) history.shift();
   histIdx = -1;
   if (pending.size) return; // a snip is still being read: let her press Enter when it's ready
   clearSnips();
@@ -261,7 +259,11 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------- solving ----------------
-const history = []; let histIdx = -1; // session history (persisted in Phase 4)
+// Last 20 answered questions, kept by the main process in history.json so they survive restarts.
+let history = []; let histIdx = -1;
+const setHistory = (h) => { history = (Array.isArray(h) ? h : []).map((x) => x.q); histIdx = -1; };
+pup.getHistory().then(setHistory);
+pup.onHistory(setHistory);
 q.addEventListener('keydown', async (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
@@ -273,8 +275,6 @@ q.addEventListener('keydown', async (e) => {
     } finally { solving = false; }
     const text = q.value.trim();
     if (!text) return;
-    if (history[history.length - 1] !== text) history.push(text);
-    if (history.length > 20) history.shift();
     histIdx = -1;
     clearSnips();
     await runSolve(text);
@@ -401,7 +401,7 @@ function clearSnips() {
 async function runSolve(text) {
   setMood('thinking');
   const [res] = await Promise.all([pup.solve(text), new Promise((r) => setTimeout(r, 350))]);
-  if (res && res.ok) showResult(res);
+  if (res && res.ok) { showResult(res); pup.addHistory(text, res.main.text); }
   else showError((res && res.error) || "Didn't catch that — try '1500 mm to ft'");
 }
 
