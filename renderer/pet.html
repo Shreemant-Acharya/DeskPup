@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self'; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src blob:; connect-src deskpup: data:; media-src 'self' blob: mediastream:">
   <title>DeskPup</title>
   <link rel="stylesheet" href="pet.css">
 </head>
@@ -26,6 +26,7 @@
       <div id="bNote"></div>
     </div>
   </div>
+  <script src="../node_modules/vosk-browser/dist/vosk.js"></script>
   <script src="prep.js"></script>
   <script src="pet.js"></script>
 </body>

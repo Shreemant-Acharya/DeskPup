@@ -46,9 +46,40 @@ Done:
 - `build.asarUnpack` keeps tesseract's files outside the archive so the installed app can use them.
 - Tests: `npm test`, 16/16 pass. A hidden-window end-to-end check covered paste then type, type then paste, two snips in a row, Enter on a bare measurement, and × while a snip is still being read.
 
+## Phase 3 — Offline voice input ✅ (2026-12-04)
+
+Done:
+- Voice runs on vosk-browser (WASM in a worker) with the bundled `assets/models/vosk-model-small-en-in-0.4`. The model is served to the page by the app's own `deskpup://` protocol. There are no native bindings, no Web Speech API and no network.
+- **Starting and stopping:**
+  - Start with the 🎤 menu button or **Ctrl+Shift+M**. Either one stops it again, and so does **Enter** ("that's all").
+  - It stops by itself after about 1.5 s of quiet, after 7 s if nothing was heard, or after 15 s in all.
+  - **Esc** cancels and puts the box back as it was.
+- **While listening**, the box has a pulsing red outline and the pet shows its listening face. Words appear live as they are recognised.
+- **Same flow as snips:**
+  - The recognised text goes into the box at the cursor, with spoken numbers shown as digits: "fifteen hundred m. m. to feet" becomes `1500 mm to feet`.
+  - It is then solved automatically and the text is left selected.
+  - If it misheard, edit the text and press Enter to solve again. If a snip is still being read, it waits for Enter instead of solving.
+- The recogniser is limited to a grammar of calculator words (numbers, operations, units). This is in `src/core/voiceText.js`.
+- `cleanVoice` fixes the model's quirks:
+  - Letter-by-letter abbreviations: "m. m." becomes mm and "c. m." becomes cm.
+  - "feed" becomes feet.
+  - "two" after a unit becomes "to", except in a measurement like "five feet two inches to mm".
+- **Errors** show the confused face and a hint:
+  - Mic blocked: "allow it in Windows Settings › Privacy › Microphone".
+  - No mic found.
+  - "Didn't catch that — try '1500 mm to feet'".
+- The first use loads the model (about 4–5 s, "Loading voice model…"). After that it starts instantly.
+- `build.asarUnpack` includes `assets/models/**`.
+- **Tests:**
+  - `npm test`: 22/22 pass.
+  - A hidden-window end-to-end check fed recorded speech through a stubbed microphone:
+    - "5 feet 3 inches to millimeters" gave 1600.2 mm.
+    - "1500 mm to feet" gave 4.92 ft.
+    - "12.5 feet by 10 feet" gave 125 sq ft.
+    - Esc mid-speech restored the box, clicking again stopped it, and a blocked mic showed the hint.
+
 ## Next
 
-- **Phase 3:** offline voice with vosk-browser (WASM) and `vosk-model-small-en-in-0.4`. It is a toggle, stops after ~1.5 s of silence, and uses a grammar list. The listening mood is used.
 - **Phase 4:**
   - Custom pets from `%APPDATA%/DeskPup/pets/<name>/`, with a pet dropdown and an open-folder button in Settings.
   - History saved between sessions and shown in the tray.

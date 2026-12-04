@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('pup', {
   dragEnd: () => ipcRenderer.send('drag-end'),
   solve: (q) => ipcRenderer.invoke('solve', q),
   ocr: (dataUrl) => ipcRenderer.invoke('ocr', dataUrl),
+  voiceWords: () => ipcRenderer.invoke('voice-words'),
+  voiceClean: (text) => ipcRenderer.invoke('voice-clean', text),
   copy: (text) => ipcRenderer.send('copy', text),
   focusMe: () => ipcRenderer.send('focus-me'),
   openSettings: () => ipcRenderer.send('open-settings'),

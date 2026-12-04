@@ -1,10 +1,20 @@
 ﻿'use strict';
-const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, screen, clipboard, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, screen, clipboard, nativeImage, shell, protocol, net, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { solve } = require('./src/core/solver');
 const ocr = require('./src/ocr');
+const { WORDS: VOICE_WORDS, voiceToDisplay } = require('./src/core/voiceText');
+const { convertNumberWords } = require('./src/core/numberWords');
+
+// Offline voice: the renderer's vosk-browser fetches the bundled model through this private scheme
+// (it cannot fetch file: URLs). Packaged builds unpack the model from the asar (build.asarUnpack).
+const VOICE_MODEL = path.join(__dirname, 'assets', 'models', 'vosk-model-small-en-in-0.4.tar.gz')
+  .replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'deskpup', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+]);
 
 app.setAppUserModelId('app.deskpup.desktop');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -150,6 +160,8 @@ ipcMain.on('drag-end', stopDrag);
 
 ipcMain.handle('solve', (_e, q) => solve(String(q || ''), { decimals: settings.decimals }));
 ipcMain.handle('ocr', (_e, dataUrl) => ocr.recognize(dataUrl));
+ipcMain.handle('voice-words', () => VOICE_WORDS);
+ipcMain.handle('voice-clean', (_e, text) => voiceToDisplay(String(text || ''), convertNumberWords));
 ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text)));
 ipcMain.on('focus-me', () => { if (win) { win.show(); win.focus(); } });
 
@@ -242,8 +254,22 @@ ipcMain.handle('save-settings', (_e, patch) => {
 ipcMain.on('open-settings', openSettings);
 
 // ---------------- app lifecycle ----------------
+function setupVoice() {
+  protocol.handle('deskpup', async (req) => {
+    if (new URL(req.url).pathname !== '/models/vosk-model-small-en-in-0.4.tar.gz') return new Response('not found', { status: 404 });
+    const r = await net.fetch(pathToFileURL(VOICE_MODEL).toString());
+    return new Response(r.body, { headers: { 'content-type': 'application/gzip', 'access-control-allow-origin': '*' } });
+  });
+  // Only the microphone, and only for our own pages.
+  const ours = (url) => /^file:/.test(String(url || ''));
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) =>
+    cb(perm === 'media' && ours(details && details.requestingUrl || wc.getURL()) && !(details && details.mediaTypes || []).includes('video')));
+  session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => perm === 'media' && (ours(origin) || ours(wc && wc.getURL())));
+}
+
 app.whenReady().then(() => {
   loadSettings();
+  setupVoice();
   createPetWindow();
   createTray();
   registerHotkeys();

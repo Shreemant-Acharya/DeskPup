@@ -96,9 +96,152 @@ function openType() {
   pup.focusMe();
   setTimeout(() => { q.focus(); q.select(); }, 30);
 }
-function openVoice() {
+// ---------------- voice (offline: vosk-browser + the bundled small Indian-English model) ----------------
+// A toggle: the 🎤 button or Ctrl+Shift+M starts listening, pressing either again (or Enter) stops early. It also
+// stops by itself after ~1.5 s of quiet. What was heard goes into the box (where the cursor / selection was, like a
+// snip) and is solved straight away; the text stays selected-and-editable so a mishearing can be fixed + Enter.
+/* global Vosk */
+const MODEL_URL = 'deskpup://app/models/vosk-model-small-en-in-0.4.tar.gz';
+const QUIET_MS = 1500, NOTHING_MS = 7000, MAX_MS = 15000, LOUD = 0.015;
+let modelP = null, voice = null, voiceStarting = false;
+
+function getModel() {
+  if (!modelP) {
+    modelP = Promise.race([
+      Vosk.createModel(MODEL_URL),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('voice model took too long to load')), 60000)),
+    ]).catch((e) => { modelP = null; throw e; });
+  }
+  return modelP;
+}
+
+async function openVoice() {
   show(menu, false);
-  showInfo('🎤 Voice arrives in Phase 3 — use ✏️ Type for now.');
+  if (voice) { stopVoice('done'); return; }
+  if (voiceStarting) return;
+  voiceStarting = true;
+  try { await startVoice(); } finally { voiceStarting = false; }
+}
+
+async function startVoice() {
+  show(inputWrap, true);
+  pup.focusMe();
+  q.focus();
+  const firstLoad = !modelP;
+  if (firstLoad) { showInfo('Loading voice model…'); setMood('thinking'); }
+  let stream, model, words;
+  try {
+    [stream, model, words] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }),
+      getModel(),
+      pup.voiceWords(),
+    ]);
+  } catch (err) {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    const name = err && err.name;
+    if (name === 'NotAllowedError' || name === 'SecurityError') showError('Microphone is blocked — allow it in Windows Settings › Privacy › Microphone');
+    else if (name === 'NotFoundError' || name === 'OverconstrainedError') showError('No microphone found — plug one in, or type instead');
+    else showError("Voice couldn't start: " + ((err && err.message) || err));
+    return;
+  }
+  if (firstLoad) hideBubble(true);
+
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  const rec = new model.KaldiRecognizer(16000, JSON.stringify(words));
+  const src = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const st = q.selectionStart ?? q.value.length, en = q.selectionEnd ?? st;
+  const v = voice = {
+    stream, ctx, rec, src, proc, final: [], partial: '', stopping: false, onFinal: null,
+    before: q.value.slice(0, st), after: q.value.slice(en), original: q.value,
+    start: Date.now(), lastChange: 0, lastLoud: 0, heard: false, placeholder: q.placeholder,
+  };
+  const heardText = () => [...v.final, v.partial].filter(Boolean).join(' ');
+  const showLive = () => {
+    const t = heardText().replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
+    q.value = v.before + (t && v.before && !/\s$/.test(v.before) ? ' ' : '') + t + (t && v.after && !/^\s/.test(v.after) ? ' ' : '') + v.after;
+  };
+  const changed = (txt) => { if (txt.replace(/\[unk\]/g, '').trim()) { v.heard = true; v.lastChange = Date.now(); } };
+  rec.on('result', (m) => {
+    const txt = (m.result && m.result.text) || '';
+    if (txt) { v.final.push(txt); changed(txt); }
+    v.partial = '';
+    if (!v.stopping) showLive();
+    if (v.onFinal) v.onFinal();
+  });
+  rec.on('partialresult', (m) => {
+    const p = (m.result && m.result.partial) || '';
+    if (p !== v.partial) { v.partial = p; changed(p); if (!v.stopping) showLive(); }
+  });
+  proc.onaudioprocess = (e) => {
+    if (v.stopping) return;
+    const ch = e.inputBuffer.getChannelData(0);
+    let sum = 0;
+    for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+    if (Math.sqrt(sum / ch.length) > LOUD) v.lastLoud = Date.now();
+    try { rec.acceptWaveformFloat(new Float32Array(ch), 16000); } catch { /* recognizer gone */ }
+  };
+  src.connect(proc);
+  proc.connect(ctx.destination); // outputs silence; needed for onaudioprocess to fire
+
+  q.readOnly = true;
+  q.placeholder = 'Listening… say "1500 mm to feet"';
+  inputWrap.classList.add('listening');
+  setMood('listening');
+  v.timer = setInterval(() => {
+    const now = Date.now();
+    if (now - v.start > MAX_MS) return stopVoice('done');
+    if (v.heard && now - Math.max(v.lastChange, v.lastLoud) > QUIET_MS) return stopVoice('done');
+    if (!v.heard && now - v.start > NOTHING_MS) return stopVoice('done');
+  }, 150);
+}
+
+// reason: 'done' -> use what was heard and solve; 'cancel' -> put the box back as it was.
+async function stopVoice(reason) {
+  const v = voice;
+  if (!v || v.stopping) return;
+  v.stopping = true;
+  clearInterval(v.timer);
+  try { v.src.disconnect(); v.proc.disconnect(); } catch { /* already */ }
+  v.stream.getTracks().forEach((t) => t.stop());
+  if (reason !== 'cancel') {
+    setMood('thinking');
+    await new Promise((res) => {
+      const to = setTimeout(res, 2000);
+      v.onFinal = () => { clearTimeout(to); res(); };
+      try { v.rec.retrieveFinalResult(); } catch { res(); }
+    });
+  }
+  v.ctx.close().catch(() => {});
+  try { v.rec.remove(); } catch { /* ignore */ }
+  voice = null;
+  q.readOnly = false;
+  q.placeholder = v.placeholder;
+  inputWrap.classList.remove('listening');
+
+  const raw = [...v.final, v.partial].join(' ');
+  const text = reason === 'cancel' ? '' : String(await pup.voiceClean(raw) || '').trim();
+  if (!text) {
+    q.value = v.original;
+    if (reason === 'cancel') { setMood('idle'); return; }
+    pup.focusMe(); q.focus();
+    showError("Didn't catch that — try '1500 mm to feet'");
+    return;
+  }
+  const pre = v.before && !/\s$/.test(v.before) ? ' ' : '';
+  const post = v.after && !/^\s/.test(v.after) ? ' ' : '';
+  q.value = v.before + pre + text + post + v.after;
+  const caret = (v.before + pre + text).length;
+  pup.focusMe(); q.focus();
+  q.setSelectionRange(caret, caret);
+  const full = q.value.trim();
+  if (history[history.length - 1] !== full) history.push(full);
+  if (history.length > 20) history.shift();
+  histIdx = -1;
+  if (pending.size) return; // a snip is still being read: let her press Enter when it's ready
+  clearSnips();
+  await runSolve(full);
+  q.select();
 }
 $('btnType').addEventListener('click', openType);
 $('btnVoice').addEventListener('click', openVoice);
@@ -109,6 +252,7 @@ pup.onBlur(() => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (voice) stopVoice('cancel');
     show(menu, false);
     show(inputWrap, false);
     clearSnips();
@@ -121,7 +265,8 @@ const history = []; let histIdx = -1; // session history (persisted in Phase 4)
 q.addEventListener('keydown', async (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    if (solving) return;
+    if (voice) { stopVoice('done'); return; } // Enter while listening = "that's all"
+    if (voiceStarting || solving) return;
     solving = true;
     try {
       if (pending.size) { setMood('thinking'); await Promise.all([...pending]); } // Enter while a snip is still being read
@@ -152,7 +297,7 @@ let solving = false;
 // appears above the box so she can check it, and only Enter solves. Text and snips can be mixed in any order.
 const pending = new Set(); // OCR jobs still running
 let snipSeq = 0;
-const boxIsEmpty = () => !q.value.trim() && !snipsEl.children.length && !pending.size;
+const boxIsEmpty = () => !q.value.trim() && !snipsEl.children.length && !pending.size && !voice && !voiceStarting;
 
 q.addEventListener('paste', (e) => {
   const cd = e.clipboardData;
