@@ -1,6 +1,6 @@
 # DeskPup 🐶
 
-Biscuit is a little white Labrador who sits on your desktop. He's a calculator and unit converter for measurements: feet and inches, mm, cm and m, and areas.
+Duster is a little black Cocker Spaniel who sits on your desktop (a grey-muzzled senior gentleman with a red collar). He's a calculator and unit converter for measurements: feet and inches, mm, cm and m, and areas.
 Type a sum, paste a snip of a drawing, or just say it out loud. He works **completely offline** and is free.
 
 ## Install
@@ -8,21 +8,21 @@ Type a sum, paste a snip of a drawing, or just say it out loud. He works **compl
 1. Double-click **DeskPup-Setup-1.0.0.exe**.
 2. Windows may show a blue box saying **"Windows protected your PC"**. This happens because the app isn't from a big company, not because anything is wrong.
    - Click **More info**, then **Run anyway**.
-3. Follow the steps (Next → Install → Finish). Biscuit appears on your screen.
+3. Follow the steps (Next → Install → Finish). Duster appears on your screen.
    - A **DeskPup** shortcut is added to the Start menu and the desktop.
 
 To uninstall, go to Settings → Apps → Installed apps → DeskPup → Uninstall.
 
-## Using Biscuit
+## Using Duster
 
 | Do this | What happens |
 |---|---|
-| **Click Biscuit**, or press **Ctrl + Shift + Space** | A box opens to type in |
+| **Click Duster**, or press **Ctrl + Shift + Space** | A box opens to type in |
 | Type `5'3" to mm` and press **Enter** | The answer appears in a speech bubble |
 | **Ctrl + V** a snip (e.g. from Win + Shift + S) | The numbers in the picture are read into the box. Fix anything if needed, then press **Enter** |
 | Press **Ctrl + Shift + M**, or click the 🎤 | Say it, e.g. *"fifteen hundred mm to feet"* |
 | Click the answer | It's copied, ready to paste |
-| Drag Biscuit | Move him anywhere. He remembers where he sits |
+| Drag Duster | Move him anywhere. He remembers where he sits |
 
 Things he understands:
 - `12.5 ft x 10 ft`: area, giving **125 sq ft**
@@ -32,7 +32,7 @@ Things he understands:
 
 Answers are in decimals. Under the main answer you also get the same value in the other units.
 
-## Tray icon (the puppy face near the clock)
+## Tray icon (Duster's face near the clock)
 
 Right-click it for:
 - **Type a calculation**
@@ -44,10 +44,10 @@ Right-click it for:
 ## Settings
 
 - **Answers:** how many decimal places to show, and how long the bubble stays.
-- **Pet:** pick a pet and change its size.
+- **Pet:** pick a pet and change its size. Duster is the default; Biscuit, a white Labrador puppy, is also built in.
 - **Microphone:** use **Test microphone** to check he can hear you.
 - **Hotkeys:** change the type and voice shortcuts.
-- **Start with Windows:** Biscuit opens by himself when the PC starts.
+- **Start with Windows:** Duster opens by himself when the PC starts.
 - **Recent answers:** your last 20 answers.
 
 ## Make your own pet

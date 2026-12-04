@@ -131,7 +131,7 @@ Done:
   - The PC was not rebooted; the Run registry entry was checked instead.
   - Both still need a real check.
 
-## Phase 5 — Duster, the new default pet (in progress, started 2026-12-05)
+## Phase 5 — Duster, the new default pet ✅ (2026-12-05)
 
 Task: see `DUSTER.md` (moved from `dist/` so it is kept in git).
 
@@ -149,7 +149,12 @@ Task: see `DUSTER.md` (moved from `dist/` so it is kept in git).
   - Answering: happy closed eyes, an open grin with a pink tongue, a fast tail wag and a bounce.
   - Confused: one eye wide and one squinting, a small "o" mouth, the head tilted the other way and a yellow "?".
 - [x] **Step 4: icons from Duster's face.** `node tools/make-duster.js --icons` writes `assets/icon.png`, `tray.png` and `icon.ico` (used by the app, the tray and the installer). They show his head with open eyes, a grey muzzle, his tongue out and the red collar. `make-pet.js` writes Biscuit's icons only when given `--icons`.
-- [ ] Step 5: rebuild Setup.exe.
+- [x] **Step 5: rebuild Setup.exe.**
+  - `dist\DeskPup-Setup-1.0.0.exe` was rebuilt (about 182 MB) and installed over the old version with `/S`.
+  - The installed app runs, and its `app.asar` holds both Duster and Biscuit (22 frames + pet.json each).
+  - README now introduces Duster and mentions Biscuit as the second built-in pet.
+  - Tests: `npm test` passes 22/22.
+  - Gotcha: stopping `npm start` from a background shell can leave `electron.exe` running. Because the app is single-instance, the installed DeskPup then exits silently until those processes are killed.
 
 ## Next
 
