@@ -2,3 +2,7 @@ node_modules/
 dist/
 tools/out/
 *.log
+
+# Reference photos (kept local)
+reference/
+refrences/
