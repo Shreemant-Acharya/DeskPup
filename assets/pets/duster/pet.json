@@ -1,0 +1,10 @@
+{
+  "name": "Duster",
+  "fps": {
+    "idle": 3,
+    "listening": 6,
+    "thinking": 4,
+    "answering": 8,
+    "confused": 4
+  }
+}

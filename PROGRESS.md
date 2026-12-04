@@ -139,7 +139,10 @@ Task: see `DUSTER.md` (moved from `dist/` so it is kept in git).
   - `tools/pixel.js` holds what both pet generators share: shape masks, layering, rotation, the PNG/ICO encoder, and the frame/icon/preview writers.
   - `tools/make-pet.js` now draws only Biscuit. It writes to `assets/pets/biscuit/`; `--icons` also writes the app icons from Biscuit's face. Its frames and icons came out byte-identical to before.
   - The app has two built-in pets: `default` = Duster (`assets/pets/duster/`) and `@biscuit` = Biscuit. Biscuit is used if Duster's frames are missing. Settings that say `pet: "default"` will switch to Duster.
-- [ ] Step 2: Duster's idle frames (shown running before going on).
+- [x] **Step 2: Duster's idle frames.**
+  - `tools/make-duster.js` draws him in code, sitting in a 3/4 view and facing right, and writes to `assets/pets/duster/`.
+  - Look: glossy black fur in 4 tones with blue-grey curl shine, a bumpy curly outline, a long wavy ear down to the chest, a grizzled grey muzzle and chin, brown half-lidded eyes with a white glint, a big black nose, a red collar with a silver clip, grey-tipped paws, a light-grey outline and a soft shadow.
+  - Idle has 6 frames: a breathing bob (the heavy ear lags a frame behind), a lazy tail-stub wag and a slow blink.
 - [ ] Step 3: the other moods.
 - [ ] Step 4: icons from Duster's face.
 - [ ] Step 5: rebuild Setup.exe.
