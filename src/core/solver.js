@@ -3,8 +3,10 @@
 // "12.5 ft x 10 ft") into a math.js expression, evaluates it and formats the answer.
 // Pure CommonJS so it can be unit-tested with `node --test` and used from Electron's main process.
 
-const { evaluate } = require('mathjs');
+const { createUnit, evaluate } = require('mathjs');
 const { convertNumberWords } = require('./numberWords');
+
+createUnit({ deskpupUkGallon: '4.54609 L', deskpupUkFluidOunce: '28.4130625 mL' });
 
 const HINT = "Didn't catch that — try '1500 mm to ft'";
 
@@ -16,14 +18,27 @@ const UNITS = {
   m:    { math: 'm',      label: 'm',     kind: 'length' },
   yd:   { math: 'yd',     label: 'yd',    kind: 'length' },
   km:   { math: 'km',     label: 'km',    kind: 'length' },
+  mi:   { math: 'mi',     label: 'mi',    kind: 'length' },
   sqft: { math: 'ft^2',   label: 'sq ft', kind: 'area' },
   sqm:  { math: 'm^2',    label: 'sq m',  kind: 'area' },
   sqin: { math: 'inch^2', label: 'sq in', kind: 'area' },
   sqcm: { math: 'cm^2',   label: 'sq cm', kind: 'area' },
   sqmm: { math: 'mm^2',   label: 'sq mm', kind: 'area' },
   sqyd: { math: 'yd^2',   label: 'sq yd', kind: 'area' },
+  acre: { math: 'acre',   label: 'acre',  kind: 'area' },
+  ha:   { math: 'hectare', label: 'ha',   kind: 'area' },
   cuft: { math: 'ft^3',   label: 'cu ft', kind: 'volume' },
   cum:  { math: 'm^3',    label: 'cu m',  kind: 'volume' },
+  l:      { math: 'L',     label: 'L',        kind: 'volume' },
+  ml:     { math: 'mL',    label: 'mL',       kind: 'volume' },
+  ukgal:  { math: 'deskpupUkGallon', label: 'UK gal', kind: 'volume' },
+  usgal:  { math: 'gal',   label: 'US gal',   kind: 'volume' },
+  ukfloz: { math: 'deskpupUkFluidOunce', label: 'UK fl oz', kind: 'volume' },
+  usfloz: { math: 'floz',  label: 'US fl oz', kind: 'volume' },
+  kg:   { math: 'kg',     label: 'kg',    kind: 'mass' },
+  g:    { math: 'g',      label: 'g',     kind: 'mass' },
+  lb:   { math: 'lb',     label: 'lb',    kind: 'mass' },
+  oz:   { math: 'oz',     label: 'oz',    kind: 'mass' },
 };
 
 // The units shown on the small line, per kind.
@@ -31,9 +46,11 @@ const OTHERS = {
   length: ['ft', 'in', 'mm', 'cm', 'm'],
   area: ['sqft', 'sqm'],
   volume: ['cuft', 'cum'],
+  mass: ['kg', 'g', 'lb', 'oz'],
 };
-const DEFAULT_MAIN = { length: 'ft', area: 'sqft', volume: 'cuft' };
-const BASE = { length: 'm', area: 'm^2', volume: 'm^3' };
+const DEFAULT_MAIN = { length: 'ft', area: 'sqft', volume: 'cuft', mass: 'kg' };
+const BASE = { length: 'm', area: 'm^2', volume: 'm^3', mass: 'kg' };
+const LIQUID_UNITS = ['l', 'ml', 'ukgal', 'usgal', 'ukfloz', 'usfloz'];
 
 const UNIT_WORDS = {};
 const addWords = (key, words) => words.forEach((w) => { UNIT_WORDS[w] = key; });
@@ -44,6 +61,17 @@ addWords('cm', ['cm', 'cms', 'centimetre', 'centimetres', 'centimeter', 'centime
 addWords('m', ['m', 'mtr', 'mtrs', 'mt', 'mts', 'metre', 'metres', 'meter', 'meters']);
 addWords('yd', ['yd', 'yds', 'yard', 'yards']);
 addWords('km', ['km', 'kms', 'kilometre', 'kilometres', 'kilometer', 'kilometers']);
+addWords('mi', ['mile', 'miles']);
+addWords('acre', ['acres']);
+addWords('ha', ['hectare', 'hectares']);
+addWords('l', ['litre', 'litres', 'liter', 'liters']);
+addWords('ml', ['millilitre', 'millilitres', 'milliliter', 'milliliters']);
+addWords('ukgal', ['gal', 'gallon', 'gallons']);
+addWords('ukfloz', ['floz']);
+addWords('kg', ['kgs', 'kilogram', 'kilograms', 'kilo', 'kilos']);
+addWords('g', ['gram', 'grams']);
+addWords('lb', ['lbs', 'pound', 'pounds']);
+addWords('oz', ['ounce', 'ounces']);
 Object.keys(UNITS).forEach((k) => { if (k !== 'in') UNIT_WORDS[k] = UNIT_WORDS[k] || k; });
 
 const OP_WORDS = {
@@ -87,6 +115,10 @@ function normalize(raw) {
     [/\bmultiplied\s+by\b/g, ' * '],
     [/\bmultiply\s+by\b/g, ' * '],
     [/\bequal\s+to\b/g, ' '],
+    [/\b(?:us|american)\s+(?:gallons?|gal)\b/g, ' usgal '],
+    [/\b(?:uk|imperial)\s+(?:gallons?|gal)\b/g, ' ukgal '],
+    [/\b(?:us|american)\s+(?:fluid\s+ounces?|fl\s*oz)\b/g, ' usfloz '],
+    [/\b(?:(?:uk|imperial)\s+)?(?:fluid\s+ounces?|fl\s*oz)\b/g, ' ukfloz '],
     // area — the order matters (mm before m)
     [/\b(?:square|sq)\s*(?:millimet(?:er|re)s?|mm)(?![a-z])|(?<![a-z])mm(?:\s*\^\s*2|2)(?![\d.])/g, ' sqmm '],
     [/\b(?:square|sq)\s*(?:centimet(?:er|re)s?|cm)(?![a-z])|(?<![a-z])cm(?:\s*\^\s*2|2)(?![\d.])/g, ' sqcm '],
@@ -291,14 +323,21 @@ function solve(input, opts = {}) {
     if (target && UNITS[target].kind !== kind) {
       return { ok: false, error: `Can't turn ${kind} into ${UNITS[target].label}` };
     }
-    const mainKey = target || DEFAULT_MAIN[kind];
+    const requested = new Set(items.filter((item) => item.t === 'unit').map((item) => item.u));
+    requested.add(target);
+    const liquid = kind === 'volume' && LIQUID_UNITS.some((key) => requested.has(key));
+    const mainKey = target || (liquid ? 'l' : DEFAULT_MAIN[kind]);
+    let otherKeys = OTHERS[kind];
+    if (liquid) otherKeys = LIQUID_UNITS.filter((key) => !key.endsWith('floz') || requested.has(key));
+    if (kind === 'length' && ['yd', 'mi', 'km'].some((key) => requested.has(key))) otherKeys = ['m', 'km', 'yd', 'mi', 'ft'];
+    if (kind === 'area' && ['sqyd', 'acre', 'ha'].some((key) => requested.has(key))) otherKeys = ['sqm', 'sqft', 'sqyd', 'acre', 'ha'];
     const make = (key) => {
       const v = res.toNumber(UNITS[key].math);
       if (!Number.isFinite(v)) throw new Error('inf');
       return { value: roundTo(v, decimals), text: `${fmt(v, decimals)} ${UNITS[key].label}`, unit: UNITS[key].label };
     };
     const main = make(mainKey);
-    const others = OTHERS[kind].filter((k) => k !== mainKey).map(make);
+    const others = otherKeys.filter((k) => k !== mainKey).map(make);
     return { ok: true, kind, main, others, expr };
   } catch (e) {
     if (e && e.message === 'inf') return { ok: false, error: "Can't divide by zero" };

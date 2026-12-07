@@ -82,6 +82,28 @@ test('conversion phrasing', () => {
   assert.equal(mainOf('1500 mm feet'), '4.92 ft');
 });
 
+test('distance, land area, mass and liquid conversions', () => {
+  for (const [input, expected] of [
+    ['2 yards to cm', '182.88 cm'],
+    ['1 mile in kilometres', '1.61 km'],
+    ['9 sq ft to square yards', '1 sq yd'],
+    ['1 acre to square feet', '43560 sq ft'],
+    ['1 acre to yd²', '4840 sq yd'],
+    ['1 hectare to acres', '2.47 acre'],
+    ['2 pounds to kg', '0.91 kg'],
+    ['16 ounces to pounds', '1 lb'],
+    ['1 gallon in litres', '4.55 L'],
+    ['1 US gallon to litres', '3.79 L'],
+    ['1 imperial gallon to UK fluid ounces', '160 UK fl oz'],
+    ['1 US fluid ounce to ml', '29.57 mL'],
+    ['1 UK fl oz to mL', '28.41 mL'],
+  ]) assert.equal(mainOf(input), expected, input);
+  has('1 acre', '43560 sq ft', '4840 sq yd', '0.4 ha');
+  assert.equal(mainOf('1 pound'), '0.45 kg');
+  assert.equal(mainOf('1 gallon'), '4.55 L');
+  assert.equal(solve('1 ounce to mL').ok, false);
+});
+
 test('"in" is only a conversion when a unit follows', () => {
   assert.equal(mainOf('6 in'), '0.5 ft');           // inch
   assert.equal(mainOf('6 in + 6 in'), '1 ft');      // inch

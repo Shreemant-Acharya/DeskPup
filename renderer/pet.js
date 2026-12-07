@@ -185,7 +185,7 @@ async function startVoice() {
   proc.connect(ctx.destination); // outputs silence; needed for onaudioprocess to fire
 
   q.readOnly = true;
-  q.placeholder = 'Listening… say "1500 mm to feet"';
+  q.placeholder = 'Listening… say "30 feet in millimetres"';
   inputWrap.classList.add('listening');
   setMood('listening');
   v.timer = setInterval(() => {
@@ -225,7 +225,7 @@ async function stopVoice(reason) {
     q.value = v.original;
     if (reason === 'cancel') { setMood('idle'); return; }
     pup.focusMe(); q.focus();
-    showError("Didn't catch that — try '1500 mm to feet'");
+    showError("Didn't catch that — try '30 feet in millimetres'");
     return;
   }
   const pre = v.before && !/\s$/.test(v.before) ? ' ' : '';

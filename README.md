@@ -29,6 +29,12 @@ Things he understands:
 - `1'6" to cm`: **45.72 cm**
 - `2400 mm + 3'6"`: adding mixed units
 - `1500 mm to feet`: **4.92 ft**
+- `1 mile to km`: **1.61 km**
+- `1 acre to square yards`: **4840 sq yd**
+- `2 pounds to kg`: **0.91 kg**
+- `1 gallon to litres`: **4.55 L** (UK imperial by default). Use `US gallon` for **3.79 L**.
+
+Use `oz` for weight and `fl oz` for liquid volume. Fluid ounces also default to UK imperial. Use `US fl oz` for the US measure.
 
 Answers are in decimals. Under the main answer you also get the same value in the other units.
 
