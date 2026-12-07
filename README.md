@@ -1,6 +1,6 @@
 # DeskPup 🐶
 
-Duster is a little black Cocker Spaniel who sits on your desktop (a grey-muzzled senior gentleman with a red collar). He's a calculator and unit converter for measurements: feet and inches, mm, cm and m, and areas.
+Duster is a little black Cocker Spaniel who sits on your desktop. He's a calculator and unit converter for measurements: feet and inches, mm, cm and m, and areas.
 Type a sum, paste a snip of a drawing, or just say it out loud. He works **completely offline** and is free.
 
 ## Install
