@@ -5,20 +5,32 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src blob:; connect-src deskpup: data:; media-src 'self' blob: mediastream:">
   <title>DeskPup</title>
   <link rel="stylesheet" href="pet.css">
+  <link rel="stylesheet" href="furniture.css">
 </head>
 <body>
   <div id="stage">
-    <img id="pet" class="hit" alt="" draggable="false">
+    <img id="pet" class="hit" alt="" draggable="false" role="button" tabindex="0" aria-label="DeskPup tools" aria-controls="menu" aria-expanded="false">
 
     <div id="menu" class="hidden">
       <button id="btnType" class="hit chip" title="Type a calculation (Ctrl+Shift+Space)">✏️ Type</button>
       <button id="btnVoice" class="hit chip" title="Speak a calculation (Ctrl+Shift+M)">🎤 Voice</button>
+      <button id="btnFurniture" class="hit chip" title="Open Furniture Dimensions Library" aria-label="Open Furniture Dimensions Library">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 18v-5a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3Zm4-6V9a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v3M5 18v2m14-2v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+      <button id="btnRoomPlanner" class="hit chip icon-chip" title="Room Planner" aria-label="Room Planner">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3.5 3.5h17v17h-17zm9 0v8h8m-17 3h6m3 0v6m-3-9v3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      </button>
     </div>
 
     <div id="inputWrap" class="hidden hit">
       <div id="snips"></div>
-      <input id="q" type="text" spellcheck="false" autocomplete="off" placeholder="1500 mm to ft">
+      <input id="q" type="text" spellcheck="false" autocomplete="off" placeholder="1500 mm to ft or king bed">
     </div>
+    <section id="furnitureQuick" class="hidden hit furniture-ui" aria-label="Furniture results">
+      <header><strong>Furniture dimensions</strong><select id="quickUnit" aria-label="Measurement unit"></select><button id="quickClose" aria-label="Close furniture results">×</button></header>
+      <div id="quickResults" tabindex="0"></div>
+      <button id="quickLibrary">Open Furniture Library</button>
+    </section>
 
     <div id="bubble" class="hidden hit">
       <div id="bMain"></div>
@@ -28,6 +40,8 @@
   </div>
   <script src="../node_modules/vosk-browser/dist/vosk.js"></script>
   <script src="prep.js"></script>
+  <script src="voice.js"></script>
+  <script src="furniture.js"></script>
   <script src="pet.js"></script>
 </body>
 </html>

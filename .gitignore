@@ -2,6 +2,42 @@ node_modules/
 dist/
 tools/out/
 *.log
+CHECKPOINT.md
+CHECKPOINT.md.*.tmp
+
+# Local packages and generated installers
+*.exe
+*.msi
+*.msix
+*.dmg
+*.pkg
+*.app/
+*.blockmap
+*.asar
+*.zip
+*.7z
+*.sha256
+exchange/
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+.npmrc
+*.p12
+*.pfx
+*.p8
+*.pem
+*.key
+*.cer
+*.keychain*
+*.provisionprofile
+*.mobileprovision
+credentials*.json
+secrets/
+secrets*.json
+id_rsa
+id_ed25519
 
 # Reference photos (kept local)
 reference/
@@ -9,3 +45,23 @@ refrences/
 HANDOFF.md
 Plan.md
 PROGRESS.md
+
+# Temporary checkpoint files
+CHECKPOINT.md.*.tmp
+
+# Dependencies and generated installers
+node_modules/
+dist/
+*.exe
+*.dmg
+
+# Credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.p8
+
+# macOS system files
+.DS_Store

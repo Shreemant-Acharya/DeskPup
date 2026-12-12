@@ -51,13 +51,14 @@
     <label class="row">Voice
       <input id="hotkeyVoice" class="hk" readonly title="Click, then press the new shortcut">
     </label>
-    <p class="muted">Click a box, then press the new key combination (use Ctrl, Alt or Shift).</p>
+    <p class="muted" id="hotkeyHelp">Click a box, then press the new key combination.</p>
     <p id="hkErr" class="err"></p>
   </section>
 
   <section>
     <h2>System</h2>
-    <label class="row check"><input id="startWithWindows" type="checkbox"> Start with Windows</label>
+    <label class="row check"><input id="startWithWindows" type="checkbox"> <span id="loginLabel">Start with Windows</span></label>
+    <p class="muted" id="loginStatus" role="status" hidden></p>
   </section>
 
   <section>

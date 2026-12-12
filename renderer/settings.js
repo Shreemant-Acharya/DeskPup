@@ -13,10 +13,17 @@ function render(s) {
   $('hotkeyVoice').value = pretty(s.hotkeyVoice);
   $('hotkeyType').dataset.acc = s.hotkeyType;
   $('hotkeyVoice').dataset.acc = s.hotkeyVoice;
-  $('startWithWindows').checked = !!s.startWithWindows;
+  $('startWithWindows').checked = !!s.loginEnabled;
+  $('startWithWindows').disabled = !s.loginAvailable;
+  $('loginLabel').textContent = s.loginLabel;
+  $('loginStatus').textContent = s.loginError || (s.loginAvailable ? '' : 'Available in the installed DeskPup app.');
+  $('loginStatus').hidden = !$('loginStatus').textContent;
   $('hkErr').textContent = (s.hotkeyErrors || []).join('. ');
 }
-const pretty = (acc) => (acc || '').replace(/Control/g, 'Ctrl').replace(/\+/g, ' + ');
+const mac = pup.platform === 'darwin';
+const pretty = (acc) => (acc || '').replace(/CommandOrControl/g, mac ? 'Cmd' : 'Ctrl')
+  .replace(/Command/g, 'Cmd').replace(/Control/g, 'Ctrl').replace(/\+/g, ' + ');
+$('hotkeyHelp').textContent = 'Click a box, then press a shortcut with ' + (mac ? 'Command, Control, or Option.' : 'Ctrl or Alt.');
 
 async function save(patch) {
   const s = await pup.saveSettings(patch);
@@ -67,7 +74,7 @@ async function micStart() {
   } catch (e) {
     mic = null;
     $('micMsg').textContent = e && e.name === 'NotFoundError' ? 'No microphone found. Plug one in and try again.'
-      : 'The microphone is blocked. Allow it in Windows Settings › Privacy & security › Microphone (and "Let desktop apps access your microphone").';
+      : current?.microphoneHelp || 'Check your system microphone permissions.';
   }
 }
 function micStop(peakArg) {
@@ -78,7 +85,7 @@ function micStop(peakArg) {
   mic = null;
   $('micLevel').style.width = '0';
   $('micTest').textContent = 'Test microphone';
-  $('micMsg').textContent = peak > 0.08 ? 'Your microphone works ✓' : 'Very quiet — check the right microphone is the Windows default, or speak closer.';
+  $('micMsg').textContent = peak > 0.08 ? 'Your microphone works ✓' : 'Very quiet. Check the system input device or speak closer.';
 }
 $('micTest').addEventListener('click', () => (mic ? micStop() : micStart()));
 
@@ -96,7 +103,7 @@ function renderHistory(h) {
 pup.getHistory().then(renderHistory);
 pup.onHistory(renderHistory);
 
-$('startWithWindows').addEventListener('change', (e) => save({ startWithWindows: e.target.checked }));
+$('startWithWindows').addEventListener('change', (e) => save({ loginEnabled: e.target.checked }));
 
 // Hotkey capture: click a box, press a combination.
 const KEYMAP = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Escape: 'Esc', '+': 'Plus' };
@@ -107,12 +114,13 @@ for (const id of ['hotkeyType', 'hotkeyVoice']) {
   el.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
-    if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey) { el.blur(); return; }
+    if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) { el.blur(); return; }
     const mods = [];
     if (e.ctrlKey) mods.push('Control');
+    if (mac && e.metaKey) mods.push('Command');
     if (e.altKey) mods.push('Alt');
     if (e.shiftKey) mods.push('Shift');
-    if (!mods.length || (mods.length === 1 && mods[0] === 'Shift')) { el.value = 'Add Ctrl or Alt'; return; }
+    if (!mods.length || (mods.length === 1 && mods[0] === 'Shift')) { el.value = mac ? 'Add Command, Control, or Option' : 'Add Ctrl or Alt'; return; }
     let key = KEYMAP[e.key] || (e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : e.key.length === 1 ? e.key.toUpperCase() : e.key);
     const acc = [...mods, key].join('+');
     el.dataset.acc = acc;

@@ -1,0 +1,119 @@
+{
+  "references": {
+    "us": [
+      "IKEA US mattress size guide",
+      "https://www.ikea.com/us/en/cat/mattresses-bm002/"
+    ],
+    "uk": [
+      "IKEA UK mattress size guide",
+      "https://www.ikea.com/gb/en/rooms/bedroom/mattress-size-guide-pub63d34391/"
+    ],
+    "hemnes": [
+      "IKEA UK HEMNES bedroom buying guide",
+      "https://www.ikea.com/gb/en/files/pdf/ce/09/ce09991f/hemnes_bedroom_buying_guide_oct25.pdf"
+    ],
+    "pax": [
+      "IKEA PAX planning dimensions",
+      "https://www.ikea.com/cz/en/rooms/bedroom/how-to/step-by-step-find-your-perfect-clothes-storage-system-pubf9da8ed0/"
+    ],
+    "mydal": [
+      "IKEA UK MYDAL bunk bed frame",
+      "https://www.ikea.com/gb/en/p/mydal-bunk-bed-frame-white-20467629/"
+    ],
+    "furniture": [
+      "Dimensions.com furniture reference collections",
+      "https://www.dimensions.com/classifications/furniture"
+    ],
+    "dining": [
+      "Dimensions.com dining table sizing overview",
+      "https://www.dimensions.com/collection/dining-tables"
+    ],
+    "kitchen": [
+      "IKEA ENHET kitchen system buying guide",
+      "https://www.ikea.com/ca/en/files/pdf/2c/11/2c11a359/enhet-kitchen-buying-guide-fy24-l1-en.pdf"
+    ],
+    "counter": [
+      "Dimensions.com kitchen cabinetry guidance",
+      "https://www.dimensions.com/element/kitchen-cabinetry-clearances"
+    ],
+    "bath": [
+      "Dimensions.com fixtures and bathroom references",
+      "https://www.dimensions.com/collection/bathroom-fixtures"
+    ],
+    "storage": [
+      "IKEA storage for bedroom and living room guide",
+      "https://www.ikea.com/ca/en/files/pdf/b9/03/b90370cb/ikea_sath_brochure_l2_en11072023.pdf"
+    ]
+  },
+  "categories": {
+    "Bedroom": [
+      ["Single bed","Beds","mattress",[900,1900],["uk single","single mattress"],"uk","UK nominal mattress size"],
+      ["Double bed","Beds","mattress",[1350,1900],["full bed","double mattress"],"uk","UK nominal mattress size"],
+      ["Twin bed","Beds","mattress",[965.2,1905],["twin mattress"],"us","US nominal mattress size"],
+      ["Queen bed","Beds","mattress",[1524,2032],["queen size","queen size bed","queen mattress"],"us","US nominal mattress size"],
+      ["King bed","Beds","mattress",[1930.4,2032],["king size","king size bed","king mattress"],"us","US nominal mattress size"],
+      ["California king bed","Beds","mattress",[1828.8,2133.6],["cal king","california king","california king mattress"],"us","US nominal mattress size"],
+      ["Bunk bed","Beds","bunk",[970,2060,1570],["bunks","bunk beds"],"mydal","MYDAL product example. These are outer frame dimensions. Check guardrail, mattress thickness and ceiling clearance separately."],
+      ["Bedside table","Bedroom tables","drawers",[460,350,700],["nightstand","night stand","bedside cabinet"],"hemnes","HEMNES product example"],
+      ["Dressing table","Bedroom tables","vanity",[1000,500,1590],["makeup table","makeup vanity"],"hemnes","HEMNES product example. Height includes the mirror."],
+      ["Wardrobe","Wardrobes","cabinet",[1000,580,2010],["closet","armoire"],"pax","PAX frame example. Allow room for doors and installation."]
+    ],
+    "Living Room": [
+      ["Armchair","Armchairs","chair",[[700,1050],[750,1050],[750,1050]],["accent chair","lounge chair"],"furniture"],
+      ["Two-seater sofa","Sofas","sofa",[[1400,1900],[780,1000],[750,950]],["loveseat","love seat","two seat couch","2 seater sofa"],"furniture",null,2],
+      ["Three-seater sofa","Sofas","sofa",[[1800,2400],[800,1050],[750,950]],["three seat couch","3 seater sofa"],"furniture",null,3],
+      ["Four-seater sofa","Sofas","sofa",[[2400,3200],[850,1100],[750,950]],["four seat couch","4 seater sofa"],"furniture",null,4],
+      ["L-shaped sofa","Sofas","sectional",[[2300,3200],[1400,2200],[750,1000]],["corner sofa","l couch"],"furniture","Depth is measured to the end of the return.",3],
+      ["Sectional sofa","Sofas","sectional",[[2600,3800],[1600,2600],[750,1000]],["modular couch","sectional couch"],"furniture","Overall footprint depends on module arrangement.",4],
+      ["Coffee table","Accent tables","table",[[800,1300],[450,750],[350,500]],["cocktail table"],"furniture"],
+      ["Side table","Accent tables","table",[[350,600],[350,600],[450,650]],["end table"],"furniture"],
+      ["Console table","Accent tables","table",[[900,1500],[250,450],[700,900]],["hall table","entry table"],"furniture"],
+      ["TV unit","Media storage","cabinet",[[1000,2000],[350,500],[350,650]],["tv stand","media console","entertainment unit"],"storage"],
+      ["Ottoman","Ottomans","ottoman",[[400,850],[400,750],[350,500]],["footstool","foot stool","pouf"],"furniture"]
+    ],
+    "Dining": [
+      ["Two-seater dining table","Dining tables","table",[[650,900],[650,850],[710,760]],["2 seater dining table","dining table for two","bistro table"],"dining",null,2],
+      ["Four-seater dining table","Dining tables","table",[[864,1120],[864,1120],[710,760]],["4 seater dining table","square dining table"],"dining",null,4],
+      ["Six-seater dining table","Dining tables","table",[[1500,1900],[914,1016],[710,760]],["6 seater dining table","rectangular dining table"],"dining",null,6],
+      ["Eight-seater dining table","Dining tables","table",[[2000,2500],[900,1100],[710,760]],["8 seater dining table","large dining table"],"dining",null,8],
+      ["Round dining table","Dining tables","round",[[864,1120],null,[710,760]],["circular dining table","round table"],"dining"],
+      ["Dining chair","Dining seating","diningChair",[[420,550],[450,600],[780,1000]],["dining seat"],"furniture"],
+      ["Bar stool","Dining seating","stool",[[380,520],[380,520],[710,810]],["bar chair","pub stool"],"furniture","Height is seat height. Check the gap to the underside of the counter."],
+      ["Breakfast counter","Dining tables","table",[[900,1800],[400,650],[900,1070]],["breakfast bar","bar counter"],"dining","Check knee clearance and match stool height to the actual counter."]
+    ],
+    "Office": [
+      ["Study desk","Desks","desk",[[900,1300],[450,650],[720,770]],["student desk","study table"],"furniture"],
+      ["Office desk","Desks","desk",[[1200,1800],[600,800],[720,780]],["work desk","writing desk","work table"],"furniture"],
+      ["Computer desk","Desks","desk",[[1000,1600],[550,800],[720,780]],["pc desk","gaming desk"],"furniture"],
+      ["Executive desk","Desks","desk",[[1500,2200],[700,950],[720,800]],["manager desk"],"furniture"],
+      ["Office chair","Office seating","officeChair",[[560,760],[560,760],[900,1250]],["desk chair","task chair","swivel chair"],"furniture","Overall height varies with seat and back adjustment."],
+      ["Workstation","Desks","desk",[[1200,1800],[600,850],[720,780]],["cubicle","office workstation"],"furniture","Dimensions are for one work surface. Partitions and aisles need their own space."],
+      ["Conference table","Meeting tables","table",[[1800,3600],[900,1350],[720,780]],["meeting table","boardroom table"],"furniture"],
+      ["Reception desk","Desks","reception",[[1200,2400],[650,900],[1000,1200]],["front desk","reception counter"],"furniture","Height is to the visitor counter. The staff work surface is usually lower."],
+      ["Filing cabinet","Office storage","drawers",[[390,500],[450,650],[650,1350]],["file cabinet"],"furniture"]
+    ],
+    "Kitchen": [
+      ["Base cabinet","Kitchen cabinets","cabinet",[[400,800],[600,620],[750,800]],["lower cabinet","floor cabinet"],"kitchen","Cabinet body height. Countertop, legs and toe kick are separate."],
+      ["Wall cabinet","Kitchen cabinets","cabinet",[[400,800],[300,370],[600,800]],["upper cabinet","overhead cabinet"],"kitchen"],
+      ["Tall cabinet","Kitchen cabinets","cabinet",[[400,800],[550,620],[1800,2300]],["full height cabinet","tower cabinet"],"kitchen"],
+      ["Kitchen island","Kitchen worktops","cabinet",[[1200,2400],[600,1050],[850,950]],["island counter","island"],"counter","Footprint excludes surrounding work aisles and any removable stools."],
+      ["Kitchen countertop","Kitchen worktops","counter",[[900,2400],[600,635],[850,950]],["worktop","countertop","kitchen counter"],"counter","Height is installed work surface height. Length is cut to suit the layout."],
+      ["Kitchen pantry","Kitchen cabinets","shelves",[[450,900],[450,650],[1800,2400]],["pantry cabinet","pantry"],"kitchen","Freestanding or built-in pantry cabinet footprint."]
+    ],
+    "Bathroom": [
+      ["Vanity unit","Basins and vanities","basinCabinet",[[500,1200],[400,550],[800,900]],["bathroom vanity","sink cabinet"],"bath","Height is to the vanity top."],
+      ["Washbasin","Basins and vanities","basin",[[400,650],[350,520],[120,220]],["wash basin","bathroom sink","lavatory"],"bath","Height is the basin body. Mounting height is separate."],
+      ["Bathtub","Baths and showers","tub",[[650,850],[1500,1800],[480,650]],["bath tub","bath"],"bath","Length is the long axis. Check drain position, surround and installation clearances."],
+      ["Shower enclosure","Baths and showers","shower",[[800,1200],[800,1200],[1850,2100]],["shower cubicle","shower stall","shower"],"bath","Door swing, drainage and required clearances are separate."],
+      ["WC","Toilets","toilet",[[350,410],[600,760],[700,850]],["toilet","water closet","commode","w c"],"bath","Overall footprint and tank height. Check the plumbing rough-in and local requirements."]
+    ],
+    "Storage": [
+      ["Bookshelf","Open storage","shelves",[[600,1000],[250,350],[1000,2050]],["bookcase","book shelf"],"storage"],
+      ["Shoe rack","Open storage","shelves",[[550,1000],[250,400],[350,900]],["shoe shelf","shoe storage"],"storage"],
+      ["Chest of drawers","Closed storage","drawers",[1080,500,950],["dresser","drawer chest"],"hemnes","HEMNES three-drawer product example"],
+      ["Display cabinet","Closed storage","display",[[500,1100],[300,500],[1500,2100]],["glass cabinet","curio cabinet"],"storage"],
+      ["Storage cabinet","Closed storage","cabinet",[[600,1200],[350,550],[800,1900]],["cupboard","utility cabinet"],"storage"],
+      ["Sliding wardrobe","Wardrobes","sliding",[[1500,2500],[580,700],[2000,2400]],["sliding door wardrobe","sliding closet"],"pax","Check the chosen door track depth and installation clearance."]
+    ]
+  }
+}

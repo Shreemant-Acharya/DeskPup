@@ -1,12 +1,23 @@
-﻿'use strict';
-const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, screen, clipboard, nativeImage, shell, protocol, net, session } = require('electron');
+'use strict';
+const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, screen, clipboard, nativeImage, shell, protocol, net, session, dialog, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { solve } = require('./src/core/solver');
+const { searchFurniture, furnitureWords } = require('./src/core/furniture');
+const { createProjectManager, errorMessage } = require('./src/roomProjectManager');
+const { ProjectError } = require('./src/core/roomProject');
+const { createProjectExporter } = require('./src/roomProjectExport');
+const { createRoomAssistant } = require('./src/core/roomCommands');
+const { parseCommands, normalized } = require('./src/core/roomCommandParser');
+const { RoomGeometryError } = require('./src/core/roomGeometry');
+const { MAX_BYTES: MAX_REFERENCE_BYTES, FORMATS: REFERENCE_FORMATS, ReferenceImageError, inspectImage } = require('./src/core/roomReference');
 const ocr = require('./src/ocr');
 const { WORDS: VOICE_WORDS, voiceToDisplay } = require('./src/core/voiceText');
 const { convertNumberWords } = require('./src/core/numberWords');
+const { desktopPreferences, loginItemOptions, formatShortcut, microphonePage } = require('./src/desktopPlatform');
+const mac = process.platform === 'darwin';
+const desktop = desktopPreferences(process.platform);
 
 // Offline voice: the renderer's vosk-browser fetches the bundled model through this private scheme
 // (it cannot fetch file: URLs). Packaged builds unpack the model from the asar (build.asarUnpack).
@@ -16,7 +27,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'deskpup', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
 ]);
 
-app.setAppUserModelId('app.deskpup.desktop');
+if (process.platform === 'win32') app.setAppUserModelId('app.deskpup.desktop');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 // ---------------- settings ----------------
@@ -25,9 +36,11 @@ const DEFAULTS = {
   bubbleTimeout: 8,          // seconds
   pet: 'default',
   petScale: 4,               // display size = 32px x scale (the 64px sprite at half that)
-  hotkeyType: 'Control+Shift+Space',
-  hotkeyVoice: 'Control+Shift+M',
+  hotkeyType: desktop.hotkeyType,
+  hotkeyVoice: desktop.hotkeyVoice,
   startWithWindows: false,
+  startAtLogin: false,
+  furnitureUnit: 'mm',
   x: null, y: null,          // pet's top-left on screen
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -145,11 +158,16 @@ function sendLayout() {
   const wa = displayFor({ x: p.x + s / 2, y: p.y + s / 2 }).workArea;
   const roomRight = wa.x + wa.width - (p.x + s);
   const roomBelow = wa.y + wa.height - (p.y + s);
+  const b = win.getBounds();
   win.webContents.send('layout', {
     petX: petOffset().x, petY: petOffset().y, petSize: s,
     bubbleSide: roomRight >= 320 ? 'right' : 'left',
     inputAbove: roomBelow < 120,
     menuBelow: p.y - wa.y < 48,
+    visibleTop: Math.max(0, wa.y - b.y),
+    visibleBottom: Math.min(b.height, wa.y + wa.height - b.y),
+    visibleLeft: Math.max(0, wa.x - b.x),
+    visibleRight: Math.min(b.width, wa.x + wa.width - b.x),
   });
 }
 function reclamp() {
@@ -161,8 +179,16 @@ function reclamp() {
 }
 
 // ---------------- pet window ----------------
-let win = null, tray = null, settingsWin = null;
+let win = null, tray = null, settingsWin = null, furnitureWin = null;
+let roomPlannerWin = null, roomProjects = null, roomExport = null, roomQuitApproved = false;
 let dragTimer = null, dragOffset = null;
+const petWindowLevel = mac ? 'floating' : 'screen-saver';
+
+function revealWindow(window) {
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
 
 function createPetWindow() {
   const sz = winSize();
@@ -173,9 +199,10 @@ function createPetWindow() {
     title: 'DeskPup', icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
-  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setAlwaysOnTop(true, petWindowLevel);
+  if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
-  win.on('blur', () => { win.setAlwaysOnTop(true, 'screen-saver'); win.webContents.send('blur'); stopDrag(); });
+  win.on('blur', () => { win.setAlwaysOnTop(true, petWindowLevel); win.webContents.send('blur'); stopDrag(); });
   win.on('closed', () => { win = null; });
 
   const start = settings.x != null ? clampPet(settings.x, settings.y) : defaultPetPos();
@@ -212,9 +239,33 @@ ipcMain.on('drag-start', () => {
 });
 ipcMain.on('drag-end', stopDrag);
 
-ipcMain.handle('solve', (_e, q) => solve(String(q || ''), { decimals: settings.decimals }));
+ipcMain.handle('solve', (_e, q) => {
+  const answer = solve(String(q || ''), { decimals: settings.decimals });
+  return answer.ok ? answer : searchFurniture(q, { selected: settings.furnitureUnit }) || answer;
+});
+ipcMain.handle('furniture-search', (_e, query, category) => searchFurniture(query, {
+  browse: true, category, selected: settings.furnitureUnit,
+}));
+ipcMain.handle('furniture-unit', (_e, selected) => {
+  if (['mm', 'cm', 'm', 'in', 'ft', 'ft-in'].includes(selected) && selected !== settings.furnitureUnit) {
+    settings.furnitureUnit = selected;
+    saveSettings();
+    if (win) win.webContents.send('furniture-unit', selected);
+    if (furnitureWin) furnitureWin.webContents.send('furniture-unit', selected);
+  }
+  return settings.furnitureUnit;
+});
 ipcMain.handle('ocr', (_e, dataUrl) => ocr.recognize(dataUrl));
-ipcMain.handle('voice-words', () => VOICE_WORDS);
+const roomVoiceWords = ('room planner create make rectangular rectangle wide width long length high height deep depth ' +
+  'right left up down towards upwards downwards degrees wall walls angle go close rename delete remove draw edit ' +
+  'door window windows pillar pillars standalone corner attached beam beams niche recess projection sill ' +
+  'center centered centre centred start starting end ending opposite above floor ceiling level position move ' +
+  'include exclude eligible exposed front back face faces underside top bottom surfaces ' +
+  'perimeter area gross net selected wallpaper coverage cost costs price rupees rate material calculate estimate ' +
+  'open show switch manual measurements drawing workspace elevation dimensions reference image hide select ' +
+  'zoom fit view new project save as recent export report undo redo placement change last undo ' +
+  'detach increase decrease named called b. d. e. f. g. p. n. pdf png').split(' ');
+ipcMain.handle('voice-words', () => [...new Set([...VOICE_WORDS, ...furnitureWords, ...roomVoiceWords])]);
 ipcMain.handle('voice-clean', (_e, text) => voiceToDisplay(String(text || ''), convertNumberWords));
 ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text)));
 ipcMain.handle('get-history', () => history);
@@ -235,6 +286,7 @@ function registerHotkeys() {
   };
   bind(settings.hotkeyType, () => openMode('type'), 'Type');
   bind(settings.hotkeyVoice, () => openMode('voice'), 'Voice');
+  tray?.setToolTip('DeskPup · ' + (settings.hotkeyType ? formatShortcut(settings.hotkeyType) + ' to type' : 'Open the assistant from the menu'));
 }
 function openMode(mode) {
   if (!win) return;
@@ -246,7 +298,7 @@ function openMode(mode) {
 // ---------------- tray ----------------
 function togglePet() {
   if (!win) return;
-  if (win.isVisible()) win.hide(); else { win.showInactive(); win.setAlwaysOnTop(true, 'screen-saver'); }
+  if (win.isVisible()) win.hide(); else { win.showInactive(); win.setAlwaysOnTop(true, petWindowLevel); }
   buildTrayMenu();
 }
 function buildTrayMenu() {
@@ -254,12 +306,14 @@ function buildTrayMenu() {
   const menu = Menu.buildFromTemplate([
     { label: win && win.isVisible() ? 'Hide DeskPup' : 'Show DeskPup', click: togglePet },
     { label: 'Type a calculation', click: () => openMode('type') },
+    { label: 'Room Planner', click: openRoomPlanner },
     { label: 'Recent answers', submenu: history.length
       ? history.slice().reverse().map((h) => ({ label: trayLabel(h), click: () => clipboard.writeText(h.r || h.q) }))
       : [{ label: '(none yet)', enabled: false }] },
     { type: 'separator' },
     { label: 'Settings…', click: openSettings },
-    { label: 'Start with Windows', type: 'checkbox', checked: !!settings.startWithWindows, click: (i) => setStartWithWindows(i.checked) },
+    { label: desktop.loginLabel, type: 'checkbox', enabled: loginAvailable(), checked: !!settings[desktop.loginKey],
+      click: item => setStartAtLogin(item.checked) },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]);
@@ -271,30 +325,70 @@ function trayLabel(h) {
 }
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
-  tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16, quality: 'best' }));
-  tray.setToolTip('DeskPup — Ctrl+Shift+Space to type. Click a recent answer in the menu to copy it.');
-  tray.on('click', togglePet);
+  let icon = img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16, quality: 'best' });
+  if (mac) {
+    icon = nativeImage.createEmpty();
+    if (!img.isEmpty()) {
+      icon.addRepresentation({ scaleFactor: 1, buffer: img.resize({ width: 16, height: 16 }).toPNG() });
+      icon.addRepresentation({ scaleFactor: 2, buffer: img.toPNG() });
+    }
+    icon.setTemplateImage(true);
+  }
+  tray = new Tray(icon);
+  if (!mac) tray.on('click', togglePet);
   buildTrayMenu();
 }
-function setStartWithWindows(on) {
-  settings.startWithWindows = !!on; saveSettings();
-  const opts = { openAtLogin: !!on };
-  if (!app.isPackaged) { opts.path = process.execPath; opts.args = [app.getAppPath()]; }
-  app.setLoginItemSettings(opts);
+function loginAvailable() { return !mac || app.isPackaged; }
+let loginError = '';
+function setStartAtLogin(on) {
+  const options = loginItemOptions(process.platform, !!on, {
+    packaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(),
+  });
+  loginError = '';
+  try {
+    if (options) {
+      app.setLoginItemSettings(options);
+      settings[desktop.loginKey] = !!on;
+      saveSettings();
+    }
+  } catch (error) {
+    console.error('Cannot update DeskPup login item:', error);
+    loginError = 'Could not change startup. Check your system login item settings.';
+  }
   buildTrayMenu();
   if (settingsWin) settingsWin.webContents.send('settings', publicSettings());
 }
 
 // ---------------- settings window ----------------
-function publicSettings() { return { ...settings, hotkeyErrors }; }
+function publicSettings() {
+  return { ...settings, hotkeyErrors, loginLabel: desktop.loginLabel, microphoneHelp: desktop.microphoneHelp,
+    loginEnabled: settings[desktop.loginKey], loginAvailable: loginAvailable(), loginError };
+}
+function createMacMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'DeskPup', submenu: [
+      { label: 'Settings…', accelerator: 'Command+,', click: openSettings },
+      { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+      { type: 'separator' }, { role: 'quit' },
+    ] },
+    { role: 'editMenu' },
+    { label: 'Tools', submenu: [
+      { label: 'Show or Hide Pet', click: togglePet },
+      { label: 'Open Assistant', click: () => openMode('type') },
+      { label: 'Furniture Dimensions Library', click: () => openFurniture() },
+      { label: 'Room Planner', click: openRoomPlanner },
+    ] },
+    { role: 'windowMenu' },
+  ]));
+}
 function openSettings() {
-  if (settingsWin) { settingsWin.show(); settingsWin.focus(); return; }
+  if (settingsWin) { revealWindow(settingsWin); return; }
   settingsWin = new BrowserWindow({
-    width: 460, height: 760, resizable: false, maximizable: false, minimizable: false, title: 'DeskPup Settings',
+    width: 460, height: 760, resizable: false, maximizable: false, minimizable: mac, title: 'DeskPup Settings',
     icon: path.join(__dirname, 'assets', 'icon.png'), autoHideMenuBar: true, backgroundColor: '#1b2235',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  settingsWin.setMenu(null);
+  if (!mac) settingsWin.setMenu(null);
   settingsWin.loadFile(path.join(__dirname, 'renderer', 'settings.html'));
   settingsWin.on('closed', () => { settingsWin = null; });
 }
@@ -311,7 +405,8 @@ ipcMain.handle('save-settings', (_e, patch) => {
   Object.assign(settings, clean);
   saveSettings();
   if (clean.hotkeyType !== prev.hotkeyType || clean.hotkeyVoice !== prev.hotkeyVoice) registerHotkeys();
-  if (patch.startWithWindows != null && !!patch.startWithWindows !== prev.startWithWindows) setStartWithWindows(patch.startWithWindows);
+  const login = patch.loginEnabled ?? (!mac ? patch.startWithWindows : undefined);
+  if (typeof login === 'boolean' && login !== prev[desktop.loginKey]) setStartAtLogin(login);
   if (win) {
     const petChanged = clean.pet != null && clean.pet !== prev.pet;
     if (petChanged) win.webContents.send('pet', currentPet());
@@ -322,6 +417,215 @@ ipcMain.handle('save-settings', (_e, patch) => {
 });
 ipcMain.on('open-settings', openSettings);
 
+function openFurniture(query) {
+  if (!furnitureWin) {
+    furnitureWin = new BrowserWindow({
+      width: 950, height: 690, minWidth: 360, minHeight: 360, show: false,
+      title: 'Furniture Dimensions Library', backgroundColor: '#1b2235',
+      icon: path.join(__dirname, 'assets', 'icon.png'), autoHideMenuBar: true,
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    if (!mac) furnitureWin.setMenu(null);
+    furnitureWin.on('closed', () => { furnitureWin = null; });
+    furnitureWin.loadFile(path.join(__dirname, 'renderer', 'library.html'));
+  }
+  const library = furnitureWin;
+  const showLibrary = () => {
+    if (library.isDestroyed()) return;
+    library.webContents.send('furniture-query', String(query || '').slice(0, 200));
+    library.show();
+    library.focus();
+  };
+  if (library.webContents.isLoadingMainFrame()) library.webContents.once('did-finish-load', showLibrary);
+  else showLibrary();
+}
+ipcMain.on('open-furniture', (_e, query) => openFurniture(query));
+ipcMain.on('close-furniture', (event) => {
+  if (furnitureWin?.webContents === event.sender) furnitureWin.close();
+});
+
+let roomAssistant, plannerReady, plannerSelection = {}, assistantBusy = false;
+
+function openRoomPlanner() {
+  if (roomPlannerWin) {
+    if (roomPlannerWin.isMinimized()) roomPlannerWin.restore();
+    if (!roomPlannerWin.webContents.isLoadingMainFrame()) roomPlannerWin.show();
+    return;
+  }
+  roomExport ??= createProjectExporter({ dialog, tempDirectory: app.getPath('temp') });
+  roomProjects ??= createProjectManager({
+    directory: app.getPath('userData'), dialog, getWindow: () => roomPlannerWin, verifyImage: verifyProjectImage,
+  });
+  roomAssistant ??= createRoomAssistant(roomProjects);
+  let markReady, settled = true;
+  function resetReady() {
+    if (!settled) return;
+    settled = false;
+    plannerReady = new Promise(resolve => { markReady = resolve; });
+  }
+  function finishReady(success) {
+    settled = true;
+    markReady(success);
+  }
+  resetReady();
+  const window = roomPlannerWin = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 360, minHeight: 480, show: false, resizable: true,
+    title: 'DeskPup Room Planner', icon: path.join(__dirname, 'assets', 'icon.png'),
+    backgroundColor: '#172033', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  if (!mac) window.setMenu(null);
+  window.once('ready-to-show', () => window.show());
+  let closeApproved = false, closing = false;
+  window.on('close', event => {
+    if (closeApproved || roomQuitApproved) return;
+    event.preventDefault();
+    if (closing) return;
+    closing = true;
+    roomProjects.close().then(approved => {
+      if (approved && !window.isDestroyed()) { closeApproved = true; window.close(); }
+    }).catch(error => showProjectError(window, error)).finally(() => { closing = false; });
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.webContents.on('did-start-loading', resetReady);
+  window.webContents.on('render-process-gone', (_event, details) => {
+    resetReady();
+    finishReady(false);
+    console.error('Room Planner renderer stopped:', details.reason);
+  });
+  window.webContents.ipc.on('room-assistant-ready', (event, success) => {
+    if (event.senderFrame === window.webContents.mainFrame) finishReady(success === true);
+  });
+  window.on('closed', () => {
+    finishReady(false);
+    plannerSelection = {};
+    roomPlannerWin = null;
+  });
+  window.loadFile(path.join(__dirname, 'renderer', 'roomPlanner.html')).catch(error => {
+    finishReady(false);
+    console.error('Room Planner could not open:', error);
+    if (!window.isDestroyed()) window.close();
+  });
+}
+
+ipcMain.on('room-assistant-selection', (event, selection) => {
+  if (event.sender === roomPlannerWin?.webContents && event.senderFrame === event.sender.mainFrame) {
+    plannerSelection = { wall: typeof selection?.wall === 'string' ? selection.wall : undefined,
+      element: typeof selection?.element === 'string' ? selection.element : undefined };
+  }
+});
+
+ipcMain.handle('room-assistant', async (event, input, review = false) => {
+  const fromPlanner = event.sender === roomPlannerWin?.webContents;
+  if (!(fromPlanner || event.sender === win?.webContents) || event.senderFrame !== event.sender.mainFrame ||
+      typeof input !== 'string' || input.length > 1200) return null;
+  const recognized = roomAssistant?.recognizes(input) ?? Boolean(parseCommands(input));
+  if (review === true) return recognized ? { transcript: normalized(input) } : null;
+  if (!fromPlanner && !recognized) {
+    if (roomAssistant) roomAssistant.clearContext();
+    return null;
+  }
+  if (assistantBusy) return { status: 'error', message: 'Finish the current Room Planner command first.' };
+  assistantBusy = true;
+  try {
+    if (!fromPlanner) {
+      openRoomPlanner();
+      if (!await plannerReady || !roomPlannerWin) return { status: 'error', message: 'Room Planner could not open.' };
+    }
+    const result = await roomAssistant.execute(input, plannerSelection);
+    if (fromPlanner) return result;
+    if (roomPlannerWin && !roomPlannerWin.isDestroyed()) {
+      roomPlannerWin.webContents.send('room-assistant-result', { input, result });
+    }
+    return { status: result.status, message: result.message };
+  } finally { assistantBusy = false; }
+});
+
+ipcMain.on('open-room-planner', event => {
+  if (win?.webContents === event.sender) openRoomPlanner();
+});
+async function chooseReferenceImage(window) {
+  const selection = await dialog.showOpenDialog(window, {
+    title: 'Import Reference Image', properties: ['openFile'],
+    filters: [{ name: 'Reference images', extensions: Object.keys(REFERENCE_FORMATS) }],
+  });
+  if (selection.canceled || !selection.filePaths.length) return null;
+  const file = selection.filePaths[0], name = path.basename(file);
+  let handle;
+  try {
+    handle = await fs.promises.open(file, 'r');
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new ReferenceImageError('Select a locally stored image file.');
+    if (stat.size > MAX_REFERENCE_BYTES) throw new ReferenceImageError('The image exceeds 16 MB. Export a smaller copy and try again.');
+    const bytes = new Uint8Array(stat.size + 1);
+    let count = 0;
+    while (count < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, count, bytes.length - count, count);
+      if (!bytesRead) break;
+      count += bytesRead;
+    }
+    if (count !== stat.size) throw new ReferenceImageError('The file changed while reading it. Try importing it again.');
+    const data = bytes.slice(0, count);
+    inspectImage(data, name);
+    return { name, bytes: data };
+  } catch (error) {
+    if (error instanceof ReferenceImageError) throw error;
+    throw new ReferenceImageError('The selected image could not be read. Check that it is available locally and try again.');
+  } finally {
+    await handle?.close();
+  }
+}
+
+async function verifyProjectImage({ mime, bytes }, { width, height }) {
+  const worker = new BrowserWindow({ show: false, webPreferences: {
+    sandbox: true, contextIsolation: true, nodeIntegration: false,
+  } });
+  try {
+    await worker.loadURL('about:blank');
+    const source = 'data:' + mime + ';base64,' + Buffer.from(bytes).toString('base64');
+    const decoded = await worker.webContents.executeJavaScript(
+      '(async source => { const img = new Image(); img.src = source; try { await img.decode(); ' +
+      'return [img.naturalWidth, img.naturalHeight]; } catch { return []; } })(' + JSON.stringify(source) + ')');
+    if (decoded[0] !== width || decoded[1] !== height) throw new ProjectError('The embedded image could not be decoded.');
+  } finally { if (!worker.isDestroyed()) worker.destroy(); }
+}
+
+function showProjectError(window, error) {
+  if (!window?.isDestroyed()) void dialog.showMessageBox(window, {
+    type: 'error', message: 'Room project action failed.', detail: errorMessage(error),
+  });
+}
+
+ipcMain.handle('room-planner', async (event, action, payload) => {
+  if (event.sender !== roomPlannerWin?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error('Room Planner is unavailable in this window.');
+  }
+  try {
+    if (action === 'snapshot') {
+      const recovered = await roomProjects.offerRecovery();
+      return { ok: true, data: recovered ?? roomProjects.snapshot() };
+    }
+    if (typeof action === 'string' && action.startsWith('project-')) {
+      try { return { ok: true, data: await roomProjects.execute(action, payload, roomExport) }; }
+      catch (error) { return { ok: false, errors: [{ code: 'PROJECT_FILE', message: errorMessage(error) }] }; }
+    }
+    const session = roomProjects.planner;
+    if (action === 'preview') return { ok: true, data: session.preview(payload) };
+    if (action === 'sketch') return { ok: true, data: session.sketch(payload) };
+    if (action === 'preview-element') return { ok: true, data: session.previewElement(payload) };
+    if (action === 'reference-choose') return { ok: true, data: await chooseReferenceImage(roomPlannerWin) };
+    if (action === 'reference-asset') return { ok: true, data: session.referenceAsset(payload?.id) };
+    if (action === 'reference-verify') return { ok: true, data: session.verifyReference(payload) };
+    return { ok: true, data: roomProjects.dispatch(action, payload) };
+  } catch (error) {
+    if (error instanceof ProjectError) return { ok: false, errors: [{ code: 'PROJECT_FILE', message: error.message }] };
+    if (error instanceof RoomGeometryError) return { ok: false, errors: error.errors };
+    if (error instanceof ReferenceImageError) return { ok: false, errors: [{ code: 'REFERENCE_IMAGE', message: error.message }] };
+    throw error;
+  }
+});
+
 // ---------------- app lifecycle ----------------
 function setupVoice() {
   protocol.handle('deskpup', async (req) => {
@@ -329,11 +633,15 @@ function setupVoice() {
     const r = await net.fetch(pathToFileURL(VOICE_MODEL).toString());
     return new Response(r.body, { headers: { 'content-type': 'application/gzip', 'access-control-allow-origin': '*' } });
   });
-  // Only the microphone, and only for our own pages.
-  const ours = (url) => /^file:/.test(String(url || ''));
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) =>
-    cb(perm === 'media' && ours(details && details.requestingUrl || wc.getURL()) && !(details && details.mediaTypes || []).includes('video')));
-  session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => perm === 'media' && (ours(origin) || ours(wc && wc.getURL())));
+  const renderer = path.join(__dirname, 'renderer');
+  const allowed = (contents, details) => microphonePage(contents, details, [
+    [win, 'pet.html'], [roomPlannerWin, 'roomPlanner.html'], [settingsWin, 'settings.html'], [furnitureWin, 'library.html'],
+  ], renderer);
+  session.defaultSession.setPermissionRequestHandler((contents, permission, reply, details) =>
+    reply(permission === 'media' && allowed(contents, details) &&
+      details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio'));
+  session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
+    permission === 'media' && allowed(contents, details) && details.mediaType !== 'video');
 }
 
 app.whenReady().then(() => {
@@ -341,16 +649,40 @@ app.whenReady().then(() => {
   loadHistory();
   currentPet(); // sets the pet size before the window is made
   userPetsDir();
-  if (settings.startWithWindows) setStartWithWindows(true); // keep the Run entry pointing at this install
+  if (!mac && settings.startWithWindows) setStartAtLogin(true); // Keep the Windows entry pointed at this install.
+  if (mac && app.isPackaged) {
+    // Login Items can be changed from System Settings while DeskPup is closed.
+    try { settings.startAtLogin = app.getLoginItemSettings().openAtLogin; }
+    catch (error) { console.warn('Cannot read DeskPup login item:', error.message); }
+  }
   setupVoice();
   createPetWindow();
   createTray();
+  if (mac) createMacMenu();
   registerHotkeys();
   const re = () => setTimeout(reclamp, 300);
   screen.on('display-metrics-changed', re);
   screen.on('display-added', re);
   screen.on('display-removed', re);
+  if (mac) powerMonitor.on('resume', re);
+});
+if (mac) app.on('activate', () => {
+  if (roomQuitApproved) return;
+  const tool = [roomPlannerWin, furnitureWin, settingsWin].find(window => window && (window.isVisible() || window.isMinimized()));
+  if (tool) revealWindow(tool);
+  else if (win) { revealWindow(win); buildTrayMenu(); }
+  else createPetWindow();
 });
 app.on('second-instance', () => { if (win) { win.showInactive(); openMode('type'); } });
+let roomQuitPending = false;
+app.on('before-quit', event => {
+  if (!roomPlannerWin || roomQuitApproved) return;
+  event.preventDefault();
+  if (roomQuitPending) return;
+  roomQuitPending = true;
+  roomProjects.close({ quitting: true }).then(approved => {
+    if (approved) { roomQuitApproved = true; app.quit(); }
+  }).catch(error => showProjectError(roomPlannerWin, error)).finally(() => { roomQuitPending = false; });
+});
 app.on('will-quit', () => { globalShortcut.unregisterAll(); ocr.shutdown(); });
 app.on('window-all-closed', (e) => e.preventDefault && e.preventDefault()); // live in the tray

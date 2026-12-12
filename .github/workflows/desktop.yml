@@ -1,0 +1,173 @@
+name: DeskPup native desktop checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      mac_only:
+        description: Build both Mac DMGs and skip Windows and project exchange
+        type: boolean
+        default: true
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: ${{ !inputs.mac_only }}
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Test Windows desktop, exports and recovery
+        shell: pwsh
+        run: |
+          $env:DESKPUP_PROJECT_TEST_OUTPUT = Join-Path $env:RUNNER_TEMP 'deskpup-reference'
+          .\node_modules\.bin\electron.cmd tests/roomPlanner.electron.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\node_modules\.bin\electron.cmd tests/roomRecovery.electron.js
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-reference
+          path: ${{ runner.temp }}/deskpup-reference/calibrated-reference-room.deskroom
+          if-no-files-found: error
+      - name: Build and verify Windows x64
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm run dist -- --publish never
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/verifyPackagedAssets.js dist/win-unpacked/resources/app.asar
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/smokeDesktop.js dist/win-unpacked/DeskPup.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = node -p "require('./package.json').version"
+          $installer = Get-Item -LiteralPath "dist/DeskPup-Setup-$version.exe"
+          if ($installer.Length -le 0 -or $installer.VersionInfo.ProductVersion -ne $version) { throw "Unexpected installer metadata" }
+          (Get-FileHash -LiteralPath $installer.FullName).Hash.ToLowerInvariant() + "  " + $installer.Name |
+            Set-Content -LiteralPath ($installer.FullName + '.sha256')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deskpup-windows-x64
+          path: |
+            dist/DeskPup-Setup-*.exe
+            dist/DeskPup-Setup-*.exe.blockmap
+            dist/DeskPup-Setup-*.exe.sha256
+          if-no-files-found: error
+
+  mac:
+    needs: windows
+    if: ${{ !cancelled() && (inputs.mac_only || needs.windows.result == 'success') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            macho: arm64
+          - runner: macos-15-intel
+            arch: x64
+            macho: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: test "$(node -p process.arch)" = "${{ matrix.arch }}"
+      - run: npm ci
+      - run: npm test
+      - name: Test native Electron desktop and recovery
+        run: |
+          ./node_modules/.bin/electron tests/roomPlanner.electron.js
+          ./node_modules/.bin/electron tests/roomRecovery.electron.js
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.mac_only }}
+        with:
+          name: windows-reference
+          path: exchange/windows
+      - name: Open, edit and save the Windows project on macOS
+        if: ${{ !inputs.mac_only }}
+        run: |
+          ./node_modules/.bin/electron tests/roomExchange.electron.js \
+            exchange/windows/calibrated-reference-room.deskroom \
+            "exchange/mac/DeskPup-${{ matrix.arch }}-edited.deskroom"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.mac_only }}
+        with:
+          name: mac-edited-${{ matrix.arch }}
+          path: exchange/mac/*.deskroom
+          if-no-files-found: error
+      - name: Build the local-test DMG and verify the packaged app
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+          MACHO_ARCH: ${{ matrix.macho }}
+        run: |
+          # Ad hoc helpers lack a Developer ID team. Scope this exception to test images.
+          entitlements="$RUNNER_TEMP/deskpup-development.plist"
+          cp build/entitlements.mac.plist "$entitlements"
+          /usr/libexec/PlistBuddy -c 'Add :com.apple.security.cs.disable-library-validation bool true' "$entitlements"
+          npm run "dist:mac:${TARGET_ARCH}" -- '--config.mac.identity=-' '--config.mac.notarize=false' \
+            "--config.mac.entitlements=$entitlements" "--config.mac.entitlementsInherit=$entitlements"
+          version="$(node -p "require('./package.json').version")"
+          dmg="dist/DeskPup-${version}-mac-${TARGET_ARCH}.dmg"
+          hdiutil verify "$dmg"
+          mount="$(mktemp -d)"
+          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true; rmdir "$mount" 2>/dev/null || true' EXIT
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
+          bundle="$mount/DeskPup.app"
+          info="$bundle/Contents/Info.plist"
+          executable="$bundle/Contents/MacOS/DeskPup"
+          test "$(lipo -archs "$executable")" = "$MACHO_ARCH"
+          test "$(plutil -extract CFBundleShortVersionString raw "$info")" = "$version"
+          test "$(plutil -extract CFBundleIdentifier raw "$info")" = app.deskpup.desktop
+          test "$(plutil -extract LSMinimumSystemVersion raw "$info")" = 13.0
+          plutil -extract NSMicrophoneUsageDescription raw "$info"
+          test -s "$bundle/Contents/Resources/app.asar"
+          node tools/verifyPackagedAssets.js "$bundle/Contents/Resources/app.asar"
+          test -s "$bundle/Contents/Resources/app.asar.unpacked/assets/models/vosk-model-small-en-in-0.4.tar.gz"
+          codesign --verify --deep --strict "$bundle"
+          node tools/smokeDesktop.js "$executable"
+          (cd dist && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deskpup-mac-${{ matrix.arch }}-development
+          path: |
+            dist/DeskPup-*-mac-*.dmg
+            dist/DeskPup-*-mac-*.dmg.sha256
+          if-no-files-found: error
+
+  windows-exchange:
+    if: ${{ !inputs.mac_only }}
+    needs: mac
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-edited-*
+          merge-multiple: true
+          path: exchange/mac
+      - name: Reopen both Mac-edited projects on Windows
+        shell: pwsh
+        run: |
+          foreach ($arch in @('arm64', 'x64')) {
+            .\node_modules\.bin\electron.cmd tests/roomExchange.electron.js "exchange/mac/DeskPup-$arch-edited.deskroom"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }

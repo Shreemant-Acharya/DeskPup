@@ -9,6 +9,7 @@ body { font-family: "Segoe UI", system-ui, sans-serif; color: #eef3ff; }
   -webkit-user-drag: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .35));
 }
 #pet.dragging { cursor: grabbing; }
+#pet:focus-visible { outline: 2px solid #ffd35a; outline-offset: 2px; border-radius: 10px; }
 
 /* Type / Voice buttons */
 #menu { position: absolute; display: flex; gap: 6px; justify-content: center; }
@@ -19,6 +20,7 @@ body { font-family: "Segoe UI", system-ui, sans-serif; color: #eef3ff; }
 }
 .chip:hover { background: #2b3a5e; }
 .chip:focus-visible { outline: 2px solid #ffd35a; }
+.icon-chip { display: grid; place-items: center; }
 
 /* Input box */
 #inputWrap { position: absolute; padding: 0; animation: pop .14s ease-out; }

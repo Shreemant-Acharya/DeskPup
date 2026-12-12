@@ -1,0 +1,49 @@
+.furniture-ui {
+  color-scheme: light dark;
+  --panel: #f4f7ff;
+  --card: #fff;
+  --ink: #182642;
+  --muted: #465676;
+  --line: #aabbd9;
+  --accent: #1754a2;
+  color: var(--ink);
+  font: 14px "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .furniture-ui {
+    --panel: #161d30;
+    --card: #202c47;
+    --ink: #eef3ff;
+    --muted: #b8c6e6;
+    --line: #50668e;
+    --accent: #9bccff;
+  }
+}
+.furniture-ui button, .furniture-ui select, .furniture-ui input {
+  color: var(--ink); background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 9px; font: inherit;
+}
+.furniture-ui button, .furniture-ui select { cursor: pointer; }
+.furniture-ui :is(button,select,input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.furniture-ui button:hover { border-color: var(--accent); }
+.furniture-drawing { display: block; width: 100%; height: auto; color: var(--ink); }
+.furniture-drawing .outline, .furniture-drawing .dimension { fill: none; stroke: currentColor; stroke-width: 1; stroke-linejoin: round; }
+.furniture-drawing .dimension { color: var(--accent); stroke-width: .75; }
+.furniture-drawing text { fill: currentColor; font-size: 10px; }
+.furniture-drawing .view-label { fill: var(--muted); }
+.furniture-card { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px; min-width: 0; }
+.furniture-card h2 { font-size: 16px; margin: 0 0 4px; }
+.furniture-card p, .measurement-type { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.measurements { margin: 8px 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 10px; }
+.measurements dt { color: var(--muted); }
+.measurements dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.furniture-card .card-open { display: block; width: 100%; padding: 0; text-align: left; border-color: transparent; }
+#btnFurniture { display: grid; place-items: center; }
+#furnitureQuick {
+  box-sizing: border-box; position: absolute; width: 300px; background: var(--panel);
+  border: 2px solid var(--accent); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 8px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.4); animation: pop .16s ease-out;
+}
+#furnitureQuick header { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+#quickResults { overflow: auto; min-height: 0; display: grid; gap: 8px; align-content: start; }
+#quickLibrary { flex: none; }

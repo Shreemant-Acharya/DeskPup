@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src blob:; connect-src deskpup: data:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeskPup Room Planner</title>
+  <link rel="stylesheet" href="roomPlanner.css">
+</head>
+<body>
+  <a class="planner-skip" href="#workspace">Skip to the workspace</a>
+  <header class="workspace-header">
+    <h1>Room Planner</h1>
+    <div class="project-bar">
+      <details id="projectMenu">
+        <summary>Project</summary>
+        <div class="project-menu-items">
+          <button type="button" data-project-action="new" aria-keyshortcuts="Control+N Meta+N">New Project</button>
+          <button type="button" data-project-action="open" aria-keyshortcuts="Control+O Meta+O">Open Project</button>
+          <button type="button" data-project-action="save" aria-keyshortcuts="Control+S Meta+S">Save Project</button>
+          <button type="button" data-project-action="save-as" aria-keyshortcuts="Control+Shift+S Meta+Shift+S">Save As</button>
+          <button type="button" data-project-action="details">Rename Project and Notes</button>
+          <button type="button" data-project-action="recent">Recent Projects</button>
+          <button type="button" data-project-action="export">Export Project</button>
+        </div>
+      </details>
+      <div class="project-name"><strong id="projectTitle">Untitled project</strong><small id="projectState" aria-live="polite"></small></div>
+    </div>
+    <nav aria-label="Planning workflow">
+      <button type="button" id="openLayout" aria-current="step">Room layout</button>
+      <button type="button" id="openElements">Architectural elements</button>
+      <button type="button" id="openElevation">Wall elevations</button>
+      <span title="Coming in a later phase" aria-disabled="true">Materials<small>Later</small></span>
+    </nav>
+  </header>
+  <details id="assistantPanel" class="room-assistant">
+    <summary>Room Planner Assistant</summary>
+    <form id="assistantForm" aria-label="Room Planner command">
+      <label for="assistantInput">Command</label>
+      <div class="assistant-controls">
+        <input id="assistantInput" type="text" maxlength="1200" autocomplete="off" placeholder="What is the room perimeter?" aria-describedby="assistantMessage">
+        <button id="assistantRun" class="primary" type="submit">Run</button>
+        <button id="assistantMic" type="button">Microphone</button>
+        <button id="assistantCancel" type="button" hidden>Cancel recording</button>
+      </div>
+      <p id="assistantHeard" class="hint"></p>
+      <p id="assistantMessage" role="status" aria-live="polite"></p>
+      <div class="assistant-examples">
+        <button type="button" data-assistant-example="Create a 14 by 12 feet rectangular room">Create a 14 by 12 feet rectangular room</button>
+        <button type="button" data-assistant-example="What is the net wallpaper area?">What is the net wallpaper area?</button>
+      </div>
+    </form>
+  </details>
+  <div id="elevationModeSwitch" class="elevation-mode-switch" role="group" aria-label="Room Planner views" hidden>
+    <button type="button" id="manualFromElevation">Manual measurements</button>
+    <button type="button" id="drawingFromElevation">Drawing workspace</button>
+    <span aria-current="page" id="currentElevationMode">Wall elevation</span>
+  </div>
+  <main class="workspace" id="workspace" tabindex="-1" aria-busy="true">
+    <section id="constructionPanel" class="panel construction" aria-labelledby="constructionTitle">
+      <h2 id="constructionTitle">Room construction</h2>
+      <form id="roomSettings" class="fields">
+        <label>Room name<input id="roomName" maxlength="100" required></label>
+        <label>Measurement unit
+          <select id="roomUnit">
+            <option value="mm">Millimetres (mm)</option><option value="cm">Centimetres (cm)</option>
+            <option value="m">Metres (m)</option><option value="in">Inches (in)</option>
+            <option value="ft">Feet (ft)</option><option value="ft-in">Feet and inches</option>
+          </select>
+        </label>
+        <label>Default room height<input id="roomHeight" maxlength="100" required></label>
+        <button type="submit" id="saveRoom">Apply room settings</button>
+      </form>
+      <section class="panel-section" aria-labelledby="creationModeTitle">
+        <h3 id="creationModeTitle">Creation mode</h3>
+        <div class="creation-mode" role="group" aria-labelledby="creationModeTitle">
+          <button type="button" data-mode="manual" aria-pressed="true">Manual measurements</button>
+          <button type="button" data-mode="drawing" aria-pressed="false">Drawing workspace</button>
+          <button type="button" id="elevationMode">Wall elevation</button>
+        </div>
+      </section>
+      <section id="manualControls" class="panel-section" aria-labelledby="manualTitle">
+        <h3 id="manualTitle">Add wall</h3>
+        <form id="addWall" class="fields">
+          <label for="wallLength">Wall length</label>
+          <input id="wallLength" type="text" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="lengthHint draftStatus">
+          <p class="hint" id="lengthHint">Enter a number or include a unit, such as 5′6″.</p>
+          <label class="check"><input id="directionKeys" type="checkbox" checked> Direction keys in wall length</label>
+          <p class="hint">Use arrow keys in the wall length field to add a straight wall.</p>
+          <div class="directions" aria-label="Add wall by direction">
+            <button type="button" data-direction="180" aria-label="Add wall left" title="Add wall left · 180°">←</button>
+            <button type="button" data-direction="90" aria-label="Add wall up" title="Add wall up · 90°">↑</button>
+            <button type="button" data-direction="270" aria-label="Add wall down" title="Add wall down · 270°">↓</button>
+            <button type="button" data-direction="0" aria-label="Add wall right" title="Add wall right · 0°">→</button>
+          </div>
+          <label>Preview direction
+            <select id="draftDirection">
+              <option value="">Choose direction</option><option value="0">Right (0°)</option>
+              <option value="90">Up (90°)</option><option value="180">Left (180°)</option>
+              <option value="270">Down (270°)</option><option value="custom">Custom angle</option>
+            </select>
+          </label>
+          <div class="fields" id="customAngle" hidden>
+            <label>Custom angle (°)<input id="angle" type="number" min="0" max="360" step="any" placeholder="0–360"></label>
+            <div class="direction-presets" aria-label="Common angles">
+              <button type="button" data-angle="45">45°</button><button type="button" data-angle="90">90°</button>
+              <button type="button" data-angle="135">135°</button><button type="button" data-angle="180">180°</button>
+            </div>
+          </div>
+          <button class="primary" type="submit" id="addDraft">Add wall</button>
+          <p id="draftStatus" class="hint" role="status"></p>
+        </form>
+      </section>
+      <section id="drawingOptions" class="panel-section fields" hidden aria-label="Drawing options">
+        <label class="check" title="Press O to toggle orthogonal drawing"><input id="drawOrtho" type="checkbox" checked> Ortho</label>
+        <label class="check"><input id="drawSnap" type="checkbox" checked> Snap to vertices and alignments</label>
+        <label class="check"><input id="drawGrid" type="checkbox"> Snap to grid</label>
+        <p class="hint">Right is 0°. Up is 90°. Enter accepts a measurement and Escape cancels.</p>
+      </section>
+      <details id="referenceControls" class="panel-section" hidden>
+        <summary>Reference image</summary>
+        <button type="button" id="importReference" title="Choose a local PNG, JPEG, WebP or BMP reference">▧ Import Reference Image…</button>
+        <p id="referenceHelp" class="hint">You can also drop an image on the plan or paste an image with Ctrl+V.</p>
+        <div id="referenceOptions" class="fields" hidden>
+          <p id="referenceName" class="hint"></p>
+          <p id="referenceScale" class="hint"></p>
+          <div class="reference-actions" role="group" aria-label="Reference image tools">
+            <button type="button" id="calibrateReference" title="Calibrate physical scale between two image points">Calibrate Scale</button>
+            <button type="button" id="verifyReference" title="Compare a second image line with a known dimension">Verify Measurement</button>
+            <button type="button" id="fitReference" title="Fit the reference image to the viewport">Fit Reference to View</button>
+            <button type="button" id="moveReference" aria-pressed="false" title="Drag to position an unlocked reference">✥ Move reference</button>
+            <button type="button" id="alignReferenceHorizontal" title="Select a line and rotate the reference until it is horizontal">Align line ↔</button>
+            <button type="button" id="alignReferenceVertical" title="Select a line and rotate the reference until it is vertical">Align line ↕</button>
+            <button type="button" id="resetReferenceRotation" title="Reset reference rotation to zero degrees">↺ Reset rotation</button>
+            <button type="button" id="removeReference" class="danger" title="Remove the reference image">Remove Reference</button>
+          </div>
+          <div class="reference-actions">
+            <label class="check"><input id="referenceVisible" type="checkbox" checked> Visible</label>
+            <label class="check"><input id="referenceLocked" type="checkbox"> Locked</label>
+          </div>
+          <label>Opacity <input id="referenceOpacity" type="range" min="0" max="100" value="50"></label>
+          <form id="referenceRotationForm" class="fields">
+            <label>Rotation (°)<input id="referenceRotation" type="number" step="any"></label>
+            <button type="submit" id="rotateReference" title="Apply uniform rotation around the reference centre">Rotate Reference</button>
+          </form>
+          <form id="referenceMeasureForm" class="fields" hidden>
+            <label>Known distance<input id="referenceDistance" maxlength="100" placeholder="e.g. 14 ft or 2.5 m"></label>
+            <button type="submit" id="acceptReferenceMeasure">Apply</button>
+          </form>
+        </div>
+        <p id="referenceStatus" class="hint" role="status"></p>
+      </details>
+      <section class="panel-section" aria-labelledby="closureTitle">
+        <h3 id="closureTitle">Close room</h3>
+        <p id="closingSuggestion" class="hint">Add walls to see a closing suggestion.</p>
+        <button id="closeRoom" type="button" disabled>Close room…</button>
+      </section>
+      <div class="panel-section history-row" aria-label="Edit history">
+        <button id="undo" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
+        <button id="redo" type="button" title="Redo (Ctrl+Y)" disabled>Redo</button>
+        <button id="reset" type="button">Reset room…</button>
+      </div>
+    </section>
+    <section class="panel preview" id="floorPlanPanel" aria-labelledby="planTitle">
+      <header class="panel-top"><h2 id="planTitle">Floor plan</h2><span id="closureState" class="status-chip">Open outline</span></header>
+      <details id="elementTools" class="element-tools" hidden>
+        <summary>Architectural tools</summary>
+        <div class="element-tool-row" role="group" aria-label="Architectural element tools">
+          <button type="button" data-element-tool="pillar" title="Place a corner, wall-attached or standalone pillar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/><path d="m7 17 10-10m-6 12 8-8"/></svg>Pillar</button>
+          <button type="button" data-element-tool="door" title="Place a door opening"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4V6m0 0a14 14 0 0 1 14 14h-3"/></svg>Door</button>
+          <button type="button" data-element-tool="window" title="Place a window opening"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v8H3zm0 4h18M12 8v8"/></svg>Window</button>
+          <button type="button" data-element-tool="beam" title="Place a wall-attached or ceiling-spanning overhead beam"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-dasharray="2 2" d="M2 8h20v8H2z"/></svg>Beam</button>
+          <button type="button" data-element-tool="niche" title="Place a wall recess"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15h5V8h10v7h5"/></svg>Niche</button>
+          <button type="button" data-element-tool="projection" title="Place an inward wall projection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h5v8h10V8h5"/></svg>Projection</button>
+          <label id="elementSubtypeLabel" hidden>Placement<select id="elementSubtype"></select></label>
+        </div>
+        <p id="placementStatus" class="hint" role="status"></p>
+      </details>
+      <div id="planViewport" class="plan-viewport">
+        <svg id="floorPlan" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="Interactive floor plan. Select walls or architectural elements to edit.">
+          <defs><pattern id="planGrid" patternUnits="userSpaceOnUse"><path></path></pattern></defs>
+          <rect class="grid-background" width="100%" height="100%" fill="url(#planGrid)" />
+          <image id="planReferenceImage" aria-hidden="true" visibility="hidden" preserveAspectRatio="none"></image>
+          <g id="planDrawing"></g>
+          <g id="planElements"></g>
+          <g id="planOverhead"></g>
+          <g id="planAnnotations" aria-hidden="true"></g>
+          <g id="planElementHandles" aria-hidden="true"></g>
+          <g id="planElementDraft" aria-hidden="true"></g>
+          <g id="planSketch" aria-hidden="true"></g>
+          <g id="planReferenceMarkers" aria-hidden="true"></g>
+        </svg>
+        <p id="emptyPlan" class="empty-plan">Add a wall to start the plan.</p>
+        <div id="drawingTools" class="drawing-tools" role="group" aria-label="Drawing tools" hidden>
+          <button type="button" data-tool="select" title="Select wall or vertex (V)" aria-label="Select wall or vertex"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 3 13 9-6 1.5-2 6z"/></svg></button>
+          <button type="button" data-tool="wall" title="Draw wall (L)" aria-label="Draw wall"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18 19 6"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/></svg></button>
+          <button type="button" data-tool="rectangle" title="Draw rectangle (R)" aria-label="Draw rectangle"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+          <button type="button" data-tool="delete" title="Delete wall" aria-label="Delete wall"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14m-8 4v6m4-6v6"/></svg></button>
+          <button type="button" data-tool="hand" title="Pan with the Hand Tool (H)" aria-label="Hand tool"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V7a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v5-3a1.5 1.5 0 0 1 3 0v7a5 5 0 0 1-5 5h-2c-2 0-3-.8-4-2l-4-5a1.5 1.5 0 0 1 2-2z"/></svg></button>
+          <button type="button" data-command="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" data-command="zoomOut" title="Zoom out" aria-label="Zoom out">−</button>
+          <button type="button" data-command="fitView" title="Fit plan to view" aria-label="Fit plan to view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><rect x="8" y="8" width="8" height="8"/></svg></button>
+          <button type="button" data-command="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">↶</button>
+          <button type="button" data-command="redo" title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo">↷</button>
+        </div>
+        <form id="exactDrawing" class="exact-drawing fields" hidden autocomplete="off">
+          <strong id="exactTitle">Wall measurements</strong>
+          <label id="exactLengthLabel">Exact length<input id="exactLength" maxlength="100" spellcheck="false"></label>
+          <label id="exactWidthLabel" hidden>Exact width<input id="exactWidth" maxlength="100" spellcheck="false"></label>
+          <label id="exactAngleLabel" hidden>Angle (°)<input id="exactAngle" type="number" min="0" max="360" step="any"></label>
+          <p id="snapConflict" class="hint" role="status" hidden></p>
+          <div class="editor-actions">
+            <button id="confirmDrawing" type="submit" class="primary">Add wall</button>
+            <button id="useSnapped" type="button" hidden>Use snap</button>
+            <button id="cancelDrawing" type="button">Cancel</button>
+          </div>
+        </form>
+      </div>
+      <div class="plan-footer">
+        <div class="plan-tools" aria-label="Floor plan view controls">
+          <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+          <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+          <button type="button" id="fitView" title="Restore automatic fitting">Fit to view</button>
+          <button type="button" id="viewElevation" disabled>View elevation</button>
+          <div class="pan-tools" aria-label="Pan floor plan">
+            <button type="button" data-pan="left" aria-label="Pan left" title="Pan left">←</button>
+            <button type="button" data-pan="up" aria-label="Pan up" title="Pan up">↑</button>
+            <button type="button" data-pan="down" aria-label="Pan down" title="Pan down">↓</button>
+            <button type="button" data-pan="right" aria-label="Pan right" title="Pan right">→</button>
+          </div>
+          <span id="viewportState" class="hint">Auto fit</span>
+        </div>
+        <div class="plan-legend" aria-label="Floor plan legend"><span class="start-key">Start</span><span class="end-key">Endpoint</span><span class="draft-key">Draft</span></div>
+        <p id="drawingStatus" class="hint drawing-status" aria-live="polite" hidden></p>
+      </div>
+    </section>
+    <section id="elevationPanel" class="panel elevation-panel" aria-labelledby="elevationTitle" hidden>
+      <header class="elevation-header">
+        <div>
+          <h2 id="elevationTitle">Wall elevation</h2>
+          <p id="elevationWallInfo" class="hint"></p>
+          <div class="elevation-navigation" role="group" aria-label="Wall navigation">
+            <button type="button" id="previousWall" aria-label="Previous wall" title="Previous wall">←</button>
+            <select id="elevationWall" aria-label="Wall to show"></select>
+            <button type="button" id="nextWall" aria-label="Next wall" title="Next wall">→</button>
+          </div>
+        </div>
+        <svg id="elevationMiniPlan" viewBox="0 0 155 86" xmlns="http://www.w3.org/2000/svg" aria-label="Miniature floor plan for choosing a wall"></svg>
+      </header>
+      <div class="elevation-viewport" id="elevationViewport">
+        <svg id="elevationCanvas" tabindex="0" xmlns="http://www.w3.org/2000/svg" aria-label="Wall elevation. Select an element or drag it to a provisional position.">
+          <defs>
+            <pattern id="elevationGrid" patternUnits="userSpaceOnUse"><path></path></pattern>
+            <pattern id="coverageIncluded" patternUnits="userSpaceOnUse" width="8" height="8"><path d="M-2 2 2-2M0 8 8 0M6 10 10 6"/></pattern>
+            <pattern id="coverageExcluded" patternUnits="userSpaceOnUse" width="8" height="8"><circle cx="4" cy="4" r="1.25"/></pattern>
+            <pattern id="coverageUnresolved" patternUnits="userSpaceOnUse" width="8" height="8"><path d="M1 1 7 7M7 1 1 7"/></pattern>
+            <pattern id="coverageConcealed" patternUnits="userSpaceOnUse" width="6" height="6"><path d="M1 0V6M4 0V6"/></pattern>
+          </defs>
+          <rect id="elevationGridFill" width="100%" height="100%" fill="url(#elevationGrid)"></rect>
+          <g id="elevationGeometry"></g>
+          <g id="elevationAnnotations" aria-hidden="true"></g>
+          <g id="elevationPreview" aria-hidden="true"></g>
+        </svg>
+        <p id="emptyElevation" class="empty-plan">Add a wall to view its elevation.</p>
+      </div>
+      <footer class="elevation-footer">
+        <div class="elevation-controls" role="group" aria-label="Elevation view controls">
+          <button type="button" id="elevationZoomOut" title="Zoom out" aria-label="Zoom out">−</button>
+          <button type="button" id="elevationZoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+          <button type="button" id="elevationFit">Fit to view</button>
+          <button type="button" id="elevationPan" aria-pressed="false" title="Drag to pan. Middle-button drag also pans.">Pan</button>
+          <button type="button" id="elevationUndo">Undo</button>
+          <button type="button" id="elevationRedo">Redo</button>
+          <select id="elevationUnit" aria-label="Elevation display unit"></select>
+        </div>
+        <div class="elevation-options">
+          <label class="check"><input id="elevationDimensions" type="checkbox" checked> Dimensions</label>
+          <label class="check"><input id="elevationGridOption" type="checkbox" checked> Grid</label>
+          <label class="check"><input id="elevationSnap" type="checkbox" checked> Snap</label>
+          <label class="check"><input id="elevationCoverage" type="checkbox"> Coverage preview</label>
+        </div>
+        <div id="elevationLegend" class="elevation-legend" aria-label="Coverage legend" hidden>
+          <span class="included">Included</span><span class="excluded">Excluded</span><span class="opening">Opening</span>
+          <span class="concealed">Concealed area</span><span class="selected">Selected</span><span class="unresolved">Unresolved</span>
+        </div>
+        <p id="elevationStatus" class="hint" role="status"></p>
+        <div id="elevationDraftActions" class="editor-actions" hidden>
+          <button type="button" id="elevationConfirm" class="primary">Confirm move</button>
+          <button type="button" id="elevationCancel">Cancel move</button>
+        </div>
+      </footer>
+    </section>
+    <aside class="panel properties" aria-labelledby="propertiesTitle">
+      <h2 id="propertiesTitle">Room properties</h2>
+      <section id="netSurfacePanel" class="panel-section" aria-labelledby="netSurfaceTitle">
+        <div class="net-surface-heading">
+          <h3 id="netSurfaceTitle">Wallpaper coverage</h3>
+          <select id="surfaceAreaUnit" aria-label="Coverage area unit">
+            <option value="auto">Room unit</option><option value="ft">sq ft</option><option value="in">sq in</option>
+            <option value="m">sq m</option><option value="cm">sq cm</option><option value="mm">sq mm</option>
+          </select>
+        </div>
+        <div class="net-area-result" aria-live="polite">
+          <strong id="netSelectedArea">—</strong>
+          <p id="netAreaState" class="hint"></p>
+          <p id="previousNetArea" class="hint" hidden></p>
+        </div>
+        <details id="surfaceSummaryDetails">
+          <summary>Calculation summary</summary>
+          <dl id="surfaceSummary" class="totals"></dl>
+          <p id="surfaceUnionNote" class="hint"></p>
+          <ul id="surfaceCalculationIssues" class="issues" aria-label="Calculation warnings"></ul>
+        </details>
+        <details id="surfaceWallDetails"><summary>Wall-by-wall breakdown</summary><div id="surfaceWallRows"></div></details>
+        <details id="surfaceElementDetails"><summary>Element and face breakdown</summary><div id="surfaceElementRows"></div></details>
+      </section>
+      <section id="wallpaperCostPanel" class="panel-section" aria-labelledby="wallpaperCostTitle">
+        <h3 id="wallpaperCostTitle">Wallpaper Cost Calculator</h3>
+        <dl class="totals wallpaper-cost-values">
+          <div><dt id="wallpaperCostAreaLabel">Net selected coverage</dt><dd id="wallpaperCostArea">—</dd></div>
+        </dl>
+        <label class="wallpaper-price-label" for="wallpaperPrice">Price per sq ft (₹)</label>
+        <input id="wallpaperPrice" type="text" inputmode="decimal" maxlength="80" autocomplete="off" spellcheck="false"
+          placeholder="85.00" aria-describedby="wallpaperCostStatus">
+        <p class="wallpaper-cost-caption">Estimated wallpaper material cost</p>
+        <output id="wallpaperCostTotal" for="wallpaperPrice" aria-label="Estimated wallpaper material cost">—</output>
+        <p id="wallpaperCostBreakdown" class="hint" hidden></p>
+        <p id="wallpaperCostStatus" class="hint" role="status"></p>
+      </section>
+      <p id="areaHint" class="hint">Wall areas are for walls drawn so far.</p>
+      <dl class="totals" aria-label="Room calculations">
+        <div><dt>Confirmed walls</dt><dd id="wallCount">0</dd></div>
+        <div><dt>Perimeter</dt><dd id="perimeter">—</dd></div>
+        <div><dt>Gross wall area</dt><dd id="grossArea">—</dd></div>
+        <div><dt>Selected gross area</dt><dd id="selectedArea">—</dd></div>
+        <div><dt>Floor area</dt><dd id="floorArea">—</dd></div>
+        <div id="gapRow"><dt>Closing gap</dt><dd id="closingGap">—</dd></div>
+      </dl>
+      <p id="actionNotice" class="notice" role="status" hidden></p>
+      <section class="panel-section" aria-labelledby="validationTitle">
+        <h3 id="validationTitle">Geometry validation</h3>
+        <ul class="issues" id="geometryIssues"></ul>
+      </section>
+      <section class="panel-section" aria-labelledby="wallsTitle">
+        <h3 id="wallsTitle">Walls</h3>
+        <p id="emptyWalls" class="hint">No confirmed walls yet.</p>
+        <ul id="wallList" class="wall-list" aria-label="Confirmed walls"></ul>
+      </section>
+      <form id="wallEditor" class="panel-section fields" hidden>
+        <h3 id="editorTitle">Edit wall</h3>
+        <label>Wall name<input id="editWallName" maxlength="100" required></label>
+        <label>Wall length<input id="editLength" maxlength="100" required></label>
+        <label>Direction (°)<input id="editAngle" type="number" min="0" max="360" step="any" required></label>
+        <label>Height override<input id="editHeight" maxlength="100" placeholder="Inherit room height"></label>
+        <div class="pair">
+          <label>Start height<input id="editStartHeight" maxlength="100" placeholder="Optional"></label>
+          <label>End height<input id="editEndHeight" maxlength="100" placeholder="Optional"></label>
+        </div>
+        <label class="check"><input id="editCoverage" type="checkbox"> Include in selected area</label>
+        <div class="editor-actions">
+          <button type="submit" class="primary">Save wall</button>
+          <button id="deleteWall" type="button" class="danger">Delete wall</button>
+        </div>
+      </form>
+      <section id="surfaceInspector" class="panel-section" aria-labelledby="surfaceTitle" hidden>
+        <h3 id="surfaceTitle">Surface inspector</h3>
+        <p class="hint">Wallpaper coverage settings for the selected wall and its elements.</p>
+        <ul id="wallSurface" class="surface-list" aria-label="Original wall surface"></ul>
+        <h4 id="elementFaceTitle">Element faces</h4>
+        <p id="elementFaceHint" class="hint"></p>
+        <ul id="elementSurfaces" class="surface-list" aria-label="Selected element faces"></ul>
+        <figure id="faceInspection" hidden>
+          <svg id="faceDiagram" viewBox="0 0 230 116" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Selected architectural face"></svg>
+          <figcaption id="faceCaption" class="hint"></figcaption>
+        </figure>
+      </section>
+      <section class="panel-section" aria-labelledby="elementsTitle">
+        <h3 id="elementsTitle">Architectural elements</h3>
+        <p id="emptyElements" class="hint">No confirmed elements yet.</p>
+        <ul id="elementList" class="wall-list element-list" aria-label="Confirmed architectural elements"></ul>
+        <form id="elementEditor" class="fields" hidden autocomplete="off" novalidate>
+          <h3 id="elementEditorTitle"></h3>
+          <p id="elementEditorHint" class="hint"></p>
+          <div id="elementFields" class="fields"></div>
+          <p id="elementValidation" class="hint" role="status"></p>
+          <div class="editor-actions">
+            <button type="submit" class="primary" id="saveElement">Save element</button>
+            <button type="button" id="cancelElement">Cancel</button>
+            <button type="button" id="duplicateElement">Duplicate</button>
+            <button type="button" id="deleteElement" class="danger">Delete</button>
+          </div>
+        </form>
+      </section>
+    </aside>
+  </main>
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+    <form method="dialog">
+      <h2 id="confirmTitle"></h2><p id="confirmDescription"></p>
+      <div class="editor-actions"><button value="cancel" autofocus>Cancel</button><button class="primary" value="confirm" id="confirmAction"></button></div>
+    </form>
+  </dialog>
+  <dialog id="projectPanel" class="project-dialog" aria-labelledby="projectPanelTitle">
+    <form id="projectForm">
+      <h2 id="projectPanelTitle">Room project</h2>
+      <div id="projectDetailsFields" class="fields">
+        <label>Project name<input id="projectNameInput" maxlength="100" autocomplete="off"></label>
+        <label>Project notes<textarea id="projectNotes" rows="5" maxlength="8000"></textarea></label>
+      </div>
+      <section id="projectRecentFields">
+        <p id="emptyProjectRecent" class="hint">Opened and saved projects will appear here.</p>
+        <ul id="projectRecentList"></ul>
+      </section>
+      <div id="projectExportFields" class="fields">
+        <label>Format<select id="projectExportFormat" data-export-option="format">
+          <option value="pdf">PDF report</option>
+          <option value="plan">Floor plan PNG</option>
+          <option value="elevations">Wall elevation PNGs</option>
+        </select></label>
+        <label data-export-for="pdf">A4 orientation<select data-export-option="orientation">
+          <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+        </select></label>
+        <label class="check" data-export-for="pdf"><input type="checkbox" data-export-option="floorPlan" checked> Floor plan</label>
+        <label class="check" data-export-for="pdf"><input type="checkbox" data-export-option="wallElevations"> Wall elevations</label>
+        <label class="check" data-export-for="pdf"><input type="checkbox" data-export-option="elementList" checked> Architectural element list</label>
+        <label class="check" data-export-for="pdf"><input type="checkbox" data-export-option="surfaceBreakdown" checked> Detailed surface area breakdown</label>
+        <label class="check" data-export-for="pdf"><input type="checkbox" data-export-option="wallpaperCost" checked> Wallpaper cost estimate</label>
+        <label class="check" data-export-for="pdf"><input type="checkbox" data-export-option="notes" checked> Project notes</label>
+        <label class="check" data-export-for="pdf plan"><input type="checkbox" data-export-option="reference"> Reference image</label>
+        <label class="check" data-export-for="plan"><input type="checkbox" data-export-option="dimensions" checked> Dimension labels</label>
+        <label class="check" data-export-for="plan"><input type="checkbox" data-export-option="identifiers" checked> Wall identifiers</label>
+        <label class="check" data-export-for="plan"><input type="checkbox" data-export-option="elements" checked> Architectural elements</label>
+        <label class="check" data-export-for="plan"><input type="checkbox" data-export-option="coverage"> Coverage highlighting</label>
+        <label class="check" data-export-for="plan"><input type="checkbox" data-export-option="grid" checked> Grid</label>
+        <label data-export-for="elevations">Wall elevations<select data-export-option="elevationScope">
+          <option value="current">Current wall</option>
+          <option value="selected">Selected walls from the list</option>
+          <option value="all">All walls as separate PNGs</option>
+        </select></label>
+        <label data-export-for="elevations">Walls for selected export<select id="projectExportWalls" size="4" multiple></select></label>
+        <p id="projectExportStatus" class="hint error" role="status"></p>
+      </div>
+      <div class="editor-actions">
+        <button type="button" id="projectPanelCancel">Close</button>
+        <button class="primary" id="projectDetailsSubmit" type="submit">Apply</button>
+        <button class="primary" id="projectExportSubmit" type="submit">Export</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="../src/core/roomReference.js"></script>
+  <script src="roomPlanView.js"></script>
+  <script src="roomReference.js"></script>
+  <script src="roomDrawing.js"></script>
+  <script src="roomElements.js"></script>
+  <script src="roomElevation.js"></script>
+  <script src="roomSurfaceArea.js"></script>
+  <script src="roomWallpaperCost.js"></script>
+  <script src="roomProjectExport.js"></script>
+  <script src="roomProject.js"></script>
+  <script src="../node_modules/vosk-browser/dist/vosk.js"></script>
+  <script src="voice.js"></script>
+  <script src="roomAssistant.js"></script>
+  <script src="roomPlanner.js"></script>
+</body>
+</html>

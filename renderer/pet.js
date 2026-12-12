@@ -1,8 +1,10 @@
 'use strict';
-/* global pup */
+/* global pup, furnitureUI, voiceInput */
 const $ = (id) => document.getElementById(id);
 const petEl = $('pet'), menu = $('menu'), inputWrap = $('inputWrap'), q = $('q'), snipsEl = $('snips');
 const bubble = $('bubble'), bMain = $('bMain'), bOthers = $('bOthers'), bNote = $('bNote');
+const quick = $('furnitureQuick'), quickResults = $('quickResults');
+let quickQuery = '', quickRevision = 0;
 
 let settings = { decimals: 2, bubbleTimeout: 8 };
 let layout = null;
@@ -32,7 +34,9 @@ function applyLayout() {
   if (!layout) return;
   const { petX, petY, petSize: s } = layout;
   Object.assign(petEl.style, { left: petX + 'px', top: petY + 'px', width: s + 'px', height: s + 'px' });
-  Object.assign(menu.style, { left: petX + s / 2 - 110 + 'px', width: '220px', top: (layout.menuBelow ? petY + s + 8 : petY - 42) + 'px' });
+  const menuWidth = Math.min(272, layout.visibleRight - layout.visibleLeft);
+  const menuLeft = Math.max(layout.visibleLeft, Math.min(petX + s / 2 - menuWidth / 2, layout.visibleRight - menuWidth));
+  Object.assign(menu.style, { left: menuLeft + 'px', width: menuWidth + 'px', top: (layout.menuBelow ? petY + s + 8 : petY - 42) + 'px' });
   // Above the pet the box is anchored by its bottom edge so the snip thumbnails grow upward, away from the pet.
   Object.assign(inputWrap.style, { left: petX + s / 2 - 125 + 'px', width: '250px' },
     layout.inputAbove ? { top: 'auto', bottom: window.innerHeight - (petY - 10) + 'px' } : { top: petY + s + 10 + 'px', bottom: 'auto' });
@@ -40,10 +44,25 @@ function applyLayout() {
   bubble.classList.toggle('left', layout.bubbleSide === 'left');
   if (layout.bubbleSide === 'right') Object.assign(bubble.style, { left: petX + s + 14 + 'px', right: 'auto', top: petY + 6 + 'px' });
   else Object.assign(bubble.style, { left: 'auto', right: window.innerWidth - (petX - 14) + 'px', top: petY + 6 + 'px' });
+  const top = layout.visibleTop + 5;
+  const bottom = layout.visibleBottom - 5;
+  const height = Math.min(344, bottom - top);
+  Object.assign(quick.style, {
+    left: (layout.bubbleSide === 'right' ? petX + s + 14 : petX - 314) + 'px',
+    top: Math.max(top, Math.min(petY, bottom - height)) + 'px',
+    maxHeight: height + 'px',
+  });
 }
 pup.onLayout((l) => { layout = l; applyLayout(); });
 window.addEventListener('resize', applyLayout);
-pup.onSettings((s) => { settings = { ...settings, ...s }; });
+pup.onSettings((s) => {
+  settings = { ...settings, ...s };
+  const label = shortcut => shortcut?.replace(/CommandOrControl/g, pup.platform === 'darwin' ? 'Cmd' : 'Ctrl')
+    .replace(/Command/g, 'Cmd').replace(/Control/g, 'Ctrl');
+  for (const [id, title, shortcut] of [['btnType', 'Type a calculation', s.hotkeyType], ['btnVoice', 'Speak a calculation', s.hotkeyVoice]]) {
+    $(id).title = shortcut ? title + ' (' + label(shortcut) + ')' : title;
+  }
+});
 
 // ---------------- click-through ----------------
 let ignoring = true;
@@ -83,163 +102,127 @@ petEl.addEventListener('lostpointercapture', (e) => { if (dragging) endPointer(e
 
 // ---------------- menu / modes ----------------
 const shown = (el) => !el.classList.contains('hidden');
-const show = (el, on) => el.classList.toggle('hidden', !on);
+const show = (el, on) => {
+  el.classList.toggle('hidden', !on);
+  if (el === menu) petEl.setAttribute('aria-expanded', String(on));
+};
 
 function onPetClick() {
   if (shown(menu)) { show(menu, false); return; }
   if (shown(inputWrap) && boxIsEmpty()) show(inputWrap, false);
   show(menu, true);
 }
+petEl.addEventListener('keydown', event => {
+  if (!['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  onPetClick();
+  if (shown(menu)) $('btnType').focus();
+});
 function openType() {
   show(menu, false);
   show(inputWrap, true);
   pup.focusMe();
   setTimeout(() => { q.focus(); q.select(); }, 30);
 }
-// ---------------- voice (offline: vosk-browser + the bundled small Indian-English model) ----------------
-// A toggle: the 🎤 button or Ctrl+Shift+M starts listening, pressing either again (or Enter) stops early. It also
-// stops by itself after ~1.5 s of quiet. What was heard goes into the box (where the cursor / selection was, like a
-// snip) and is solved straight away; the text stays selected-and-editable so a mishearing can be fixed + Enter.
-/* global Vosk */
-const MODEL_URL = 'deskpup://app/models/vosk-model-small-en-in-0.4.tar.gz';
-const QUIET_MS = 1500, NOTHING_MS = 7000, MAX_MS = 15000, LOUD = 0.015;
-let modelP = null, voice = null, voiceStarting = false;
+furnitureUI.unitOptions($('quickUnit'));
+$('btnFurniture').addEventListener('click', () => {
+  show(menu, false);
+  pup.openFurniture('');
+});
+$('btnRoomPlanner').addEventListener('click', () => {
+  show(menu, false);
+  pup.openRoomPlanner();
+});
+$('quickLibrary').addEventListener('click', () => pup.openFurniture(quickQuery));
+$('quickClose').addEventListener('click', closeQuick);
+pup.onFurnitureUnit(async () => {
+  if (!shown(quick)) return;
+  const revision = ++quickRevision;
+  const response = await pup.searchFurniture(quickQuery);
+  if (revision === quickRevision && shown(quick)) renderQuick(response.items);
+});
 
-function getModel() {
-  if (!modelP) {
-    modelP = Promise.race([
-      Vosk.createModel(MODEL_URL),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('voice model took too long to load')), 60000)),
-    ]).catch((e) => { modelP = null; throw e; });
-  }
-  return modelP;
+function renderQuick(items) {
+  const scroll = quickResults.scrollTop;
+  quickResults.replaceChildren(...items.map(item => furnitureUI.card(item)));
+  quickResults.scrollTop = scroll;
+}
+function openQuick(query, items) {
+  hideBubble(true);
+  quickRevision++;
+  quickQuery = query;
+  quickResults.scrollTop = 0;
+  renderQuick(items);
+  show(quick, true);
+  setMood('answering');
+}
+function closeQuick() {
+  if (!shown(quick)) return;
+  quickRevision++;
+  show(quick, false);
+  setMood('idle');
+}
+// ---------------- voice ----------------
+function withVoiceText(before, text, after) {
+  const pre = text && before && !/\s$/.test(before) ? ' ' : '';
+  const post = text && after && !/^\s/.test(after) ? ' ' : '';
+  return before + pre + text + post + after;
 }
 
 async function openVoice() {
   show(menu, false);
-  if (voice) { stopVoice('done'); return; }
-  if (voiceStarting) return;
-  voiceStarting = true;
-  try { await startVoice(); } finally { voiceStarting = false; }
-}
-
-async function startVoice() {
+  if (voiceInput.recording) return voiceInput.stop();
+  if (voiceInput.busy) return;
   show(inputWrap, true);
   pup.focusMe();
   q.focus();
-  const firstLoad = !modelP;
-  if (firstLoad) { showInfo('Loading voice model…'); setMood('thinking'); }
-  let stream, model, words;
-  try {
-    [stream, model, words] = await Promise.all([
-      navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }),
-      getModel(),
-      pup.voiceWords(),
-    ]);
-  } catch (err) {
-    if (stream) stream.getTracks().forEach((t) => t.stop());
-    const name = err && err.name;
-    if (name === 'NotAllowedError' || name === 'SecurityError') showError('Microphone is blocked — allow it in Windows Settings › Privacy › Microphone');
-    else if (name === 'NotFoundError' || name === 'OverconstrainedError') showError('No microphone found — plug one in, or type instead');
-    else showError("Voice couldn't start: " + ((err && err.message) || err));
-    return;
-  }
-  if (firstLoad) hideBubble(true);
-
-  const ctx = new AudioContext({ sampleRate: 16000 });
-  const rec = new model.KaldiRecognizer(16000, JSON.stringify(words));
-  const src = ctx.createMediaStreamSource(stream);
-  const proc = ctx.createScriptProcessor(4096, 1, 1);
-  const st = q.selectionStart ?? q.value.length, en = q.selectionEnd ?? st;
-  const v = voice = {
-    stream, ctx, rec, src, proc, final: [], partial: '', stopping: false, onFinal: null,
-    before: q.value.slice(0, st), after: q.value.slice(en), original: q.value,
-    start: Date.now(), lastChange: 0, lastLoud: 0, heard: false, placeholder: q.placeholder,
+  const original = q.value, placeholder = q.placeholder;
+  const before = original.slice(0, q.selectionStart ?? original.length);
+  const after = original.slice(q.selectionEnd ?? original.length);
+  const reset = () => {
+    q.readOnly = false;
+    q.placeholder = placeholder;
+    inputWrap.classList.remove('listening');
   };
-  const heardText = () => [...v.final, v.partial].filter(Boolean).join(' ');
-  const showLive = () => {
-    const t = heardText().replace(/\[unk\]/g, '').replace(/\s+/g, ' ').trim();
-    q.value = v.before + (t && v.before && !/\s$/.test(v.before) ? ' ' : '') + t + (t && v.after && !/^\s/.test(v.after) ? ' ' : '') + v.after;
-  };
-  const changed = (txt) => { if (txt.replace(/\[unk\]/g, '').trim()) { v.heard = true; v.lastChange = Date.now(); } };
-  rec.on('result', (m) => {
-    const txt = (m.result && m.result.text) || '';
-    if (txt) { v.final.push(txt); changed(txt); }
-    v.partial = '';
-    if (!v.stopping) showLive();
-    if (v.onFinal) v.onFinal();
-  });
-  rec.on('partialresult', (m) => {
-    const p = (m.result && m.result.partial) || '';
-    if (p !== v.partial) { v.partial = p; changed(p); if (!v.stopping) showLive(); }
-  });
-  proc.onaudioprocess = (e) => {
-    if (v.stopping) return;
-    const ch = e.inputBuffer.getChannelData(0);
-    let sum = 0;
-    for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
-    if (Math.sqrt(sum / ch.length) > LOUD) v.lastLoud = Date.now();
-    try { rec.acceptWaveformFloat(new Float32Array(ch), 16000); } catch { /* recognizer gone */ }
-  };
-  src.connect(proc);
-  proc.connect(ctx.destination); // outputs silence; needed for onaudioprocess to fire
-
   q.readOnly = true;
-  q.placeholder = 'Listening… say "30 feet in millimetres"';
-  inputWrap.classList.add('listening');
-  setMood('listening');
-  v.timer = setInterval(() => {
-    const now = Date.now();
-    if (now - v.start > MAX_MS) return stopVoice('done');
-    if (v.heard && now - Math.max(v.lastChange, v.lastLoud) > QUIET_MS) return stopVoice('done');
-    if (!v.heard && now - v.start > NOTHING_MS) return stopVoice('done');
-  }, 150);
-}
-
-// reason: 'done' -> use what was heard and solve; 'cancel' -> put the box back as it was.
-async function stopVoice(reason) {
-  const v = voice;
-  if (!v || v.stopping) return;
-  v.stopping = true;
-  clearInterval(v.timer);
-  try { v.src.disconnect(); v.proc.disconnect(); } catch { /* already */ }
-  v.stream.getTracks().forEach((t) => t.stop());
-  if (reason !== 'cancel') {
-    setMood('thinking');
-    await new Promise((res) => {
-      const to = setTimeout(res, 2000);
-      v.onFinal = () => { clearTimeout(to); res(); };
-      try { v.rec.retrieveFinalResult(); } catch { res(); }
-    });
-  }
-  v.ctx.close().catch(() => {});
-  try { v.rec.remove(); } catch { /* ignore */ }
-  voice = null;
-  q.readOnly = false;
-  q.placeholder = v.placeholder;
-  inputWrap.classList.remove('listening');
-
-  const raw = [...v.final, v.partial].join(' ');
-  const text = reason === 'cancel' ? '' : String(await pup.voiceClean(raw) || '').trim();
-  if (!text) {
-    q.value = v.original;
-    if (reason === 'cancel') { setMood('idle'); return; }
-    pup.focusMe(); q.focus();
-    showError("Didn't catch that — try '30 feet in millimetres'");
-    return;
-  }
-  const pre = v.before && !/\s$/.test(v.before) ? ' ' : '';
-  const post = v.after && !/^\s/.test(v.after) ? ' ' : '';
-  q.value = v.before + pre + text + post + v.after;
-  const caret = (v.before + pre + text).length;
-  pup.focusMe(); q.focus();
-  q.setSelectionRange(caret, caret);
-  const full = q.value.trim();
-  histIdx = -1;
-  if (pending.size) return; // a snip is still being read: let her press Enter when it's ready
-  clearSnips();
-  await runSolve(full);
-  q.select();
+  await voiceInput.start({
+    status(state) {
+      if (state === 'loading') { showInfo('Loading voice model…'); setMood('thinking'); }
+      if (state === 'listening') {
+        hideBubble(true);
+        q.placeholder = 'Listening… say “30 feet in millimetres” or “dining table”';
+        inputWrap.classList.add('listening');
+        setMood('listening');
+      }
+      if (state === 'processing') setMood('thinking');
+    },
+    partial(text) { q.value = withVoiceText(before, text, after); },
+    async complete(text, cancelled, raw) {
+      reset();
+      if (!text) {
+        q.value = original;
+        if (cancelled) { setMood('idle'); return; }
+        showError('Didn’t catch that. Try “30 feet in millimetres” or “dining table”.');
+        return;
+      }
+      const roomText = await pup.roomAssistant(withVoiceText(before, raw || text, after), true).catch(() => null);
+      q.value = withVoiceText(before, roomText ? raw || text : text, after);
+      pup.focusMe();
+      q.focus();
+      q.setSelectionRange(q.value.length - after.length, q.value.length - after.length);
+      histIdx = -1;
+      if (pending.size) return;
+      clearSnips();
+      if (roomText) {
+        showInfo('Heard: ' + roomText.transcript + '. Edit if needed, then press Enter to run.');
+        return;
+      }
+      await runSolve(q.value.trim());
+      q.select();
+    },
+    error(message) { reset(); q.value = original; showError(message); },
+  });
 }
 $('btnType').addEventListener('click', openType);
 $('btnVoice').addEventListener('click', openVoice);
@@ -250,11 +233,13 @@ pup.onBlur(() => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (voice) stopVoice('cancel');
+    if (menu.contains(document.activeElement)) petEl.focus();
+    if (voiceInput.busy) void voiceInput.stop(true);
     show(menu, false);
     show(inputWrap, false);
     clearSnips();
     hideBubble(true);
+    closeQuick();
   }
 });
 
@@ -267,8 +252,8 @@ pup.onHistory(setHistory);
 q.addEventListener('keydown', async (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    if (voice) { stopVoice('done'); return; } // Enter while listening = "that's all"
-    if (voiceStarting || solving) return;
+    if (voiceInput.recording) { void voiceInput.stop(); return; }
+    if (voiceInput.busy || solving) return;
     solving = true;
     try {
       if (pending.size) { setMood('thinking'); await Promise.all([...pending]); } // Enter while a snip is still being read
@@ -297,7 +282,7 @@ let solving = false;
 // appears above the box so she can check it, and only Enter solves. Text and snips can be mixed in any order.
 const pending = new Set(); // OCR jobs still running
 let snipSeq = 0;
-const boxIsEmpty = () => !q.value.trim() && !snipsEl.children.length && !pending.size && !voice && !voiceStarting;
+const boxIsEmpty = () => !q.value.trim() && !snipsEl.children.length && !pending.size && !voiceInput.busy;
 
 q.addEventListener('paste', (e) => {
   const cd = e.clipboardData;
@@ -399,9 +384,17 @@ function clearSnips() {
 }
 
 async function runSolve(text) {
+  closeQuick();
   setMood('thinking');
+  const room = await pup.roomAssistant(text).catch(() => null);
+  if (room) {
+    if (room.status === 'error') showError(room.message);
+    else showInfo(room.message);
+    return;
+  }
   const [res] = await Promise.all([pup.solve(text), new Promise((r) => setTimeout(r, 350))]);
-  if (res && res.ok) { showResult(res); pup.addHistory(text, res.main.text); }
+  if (res?.kind === 'furniture') openQuick(text, res.items);
+  else if (res && res.ok) { showResult(res); pup.addHistory(text, res.main.text); }
   else showError((res && res.error) || "Didn't catch that — try '1500 mm to ft'");
 }
 

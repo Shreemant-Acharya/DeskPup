@@ -3,7 +3,7 @@
 // "12.5 ft x 10 ft") into a math.js expression, evaluates it and formats the answer.
 // Pure CommonJS so it can be unit-tested with `node --test` and used from Electron's main process.
 
-const { createUnit, evaluate } = require('mathjs');
+const { createUnit, evaluate, unit } = require('mathjs');
 const { convertNumberWords } = require('./numberWords');
 
 createUnit({ deskpupUkGallon: '4.54609 L', deskpupUkFluidOunce: '28.4130625 mL' });
@@ -345,4 +345,31 @@ function solve(input, opts = {}) {
   }
 }
 
-module.exports = { solve, normalize, tokenize, roundTo, HINT };
+// Parse a single measurement for geometry callers that need the unrounded value.
+// Numeric input and unitless text use the supplied fallback unit.
+function parseLengthMm(input, fallback = 'mm') {
+  const supported = ['mm', 'cm', 'm', 'in', 'ft'];
+  if (!supported.includes(fallback)) return NaN;
+  if (typeof input === 'number') return Number.isFinite(input) ? unit(input, UNITS[fallback].math).toNumber('mm') : NaN;
+  if (typeof input !== 'string') return NaN;
+  const tokens = convertNumberWords(tokenize(normalize(input)));
+  const negative = tokens[0] === '-';
+  if (negative) tokens.shift();
+  const sign = negative ? -1 : 1;
+  const { items } = classify(tokens);
+  if (!items?.length || items[0].t !== 'num') return NaN;
+  const [first, firstUnit, second, third, fourth] = items;
+  if (!firstUnit) return sign * parseLengthMm(first.v, fallback);
+  if (firstUnit.t !== 'unit' || !supported.includes(firstUnit.u)) return NaN;
+  const primary = parseLengthMm(first.v, firstUnit.u);
+  if (!second) return sign * primary;
+  if (firstUnit.u !== 'ft') return NaN;
+  const inches = second.t === 'and' ? third : second;
+  const inchUnit = second.t === 'and' ? fourth : third;
+  const count = second.t === 'and' ? 4 : 3;
+  if (inches?.t !== 'num' || (inchUnit && (inchUnit.t !== 'unit' || inchUnit.u !== 'in')) ||
+      items.length !== (inchUnit ? count + 1 : count)) return NaN;
+  return sign * (primary + parseLengthMm(inches.v, 'in'));
+}
+
+module.exports = { solve, normalize, tokenize, roundTo, parseLengthMm, HINT };
