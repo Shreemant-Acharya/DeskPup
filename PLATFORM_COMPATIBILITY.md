@@ -30,7 +30,7 @@ The Windows audit found one microphone regression that affects both platforms. T
 
 Use Node.js 24 with npm in a clean checkout. Run `npm ci`, `npm test`, then `npm start`. Windows x64 uses `npm run dist -- --publish never` for NSIS. On a Mac, run the command matching the processor.
 
-Once the workflow is on the default branch, open Actions → DeskPup native desktop checks → Run workflow. Leave mac_only enabled for both Mac builds. Download deskpup-mac-arm64-development or deskpup-mac-x64-development from the run summary. Each contains a DMG and SHA-256 checksum. Pull requests and manual runs with mac_only disabled include Windows and project exchange.
+Once the workflow is on the default branch, open Actions → DeskPup native desktop checks → Run workflow. Leave mac_only unchecked for the default full regression run. Enable it only to skip Windows and project exchange. Download deskpup-mac-arm64-development or deskpup-mac-x64-development from the run summary. Each contains a DMG and SHA-256 checksum. Pull requests and manual runs with mac_only disabled include Windows and project exchange.
 
 CI uses ad hoc signing without Apple credentials and skips notarization. A temporary entitlement allows Electron to load ad hoc libraries in these development images. Gatekeeper may block downloaded test builds. Keep the checked-in entitlements for distribution.
 
@@ -47,8 +47,17 @@ The Mac shortcuts are Command+Shift+Space for typing and Command+Shift+M for spe
 
 Windows x64 passed 117/117 tests. Electron automation covered Planner fixtures, themes and scaling, simulated audio, Furniture Library microphone policy, exports, crash recovery and a Unicode project round trip on Windows. The reference project returned 479 sq ft net and ₹47,900. The corrected archive passed `node tools/verifyPackagedAssets.js dist/phase8-windows/win-unpacked/resources/app.asar`. Source and unpacked smoke tests returned 1524 mm for 5 feet, opened Planner and exited with code 0. A separate npm start produced a responsive window.
 
-Both native Mac targets remain PENDING. The desktop workflow runs Windows and Mac tests, transfers a Windows project to each Mac, reopens both edited copies on Windows and checks DMG integrity, architecture, metadata, resources, signatures and startup. CI uses ad hoc test signing. No native run or DMG is recorded yet.
+GitHub Actions run #1 passed both Mac development builds at 2bdd230. The expanded verification workflow awaits its first hosted run. The desktop workflow runs Windows and Mac tests, transfers a Windows project to each Mac, reopens both edited copies on Windows and checks DMG integrity, architecture, metadata, resources, signatures and startup. CI uses ad hoc test signing.
 
 On each architecture verify clean installation, Gatekeeper, login after restart, menu and Dock, quit with unsaved changes, global shortcuts, Spaces and full-screen overlays, click-through and dragging, Retina and external displays, sleep and wake, offline OCR, real microphone approval and denial, file dialogs, PDF and image output and project exchange. Measure idle and active CPU, memory and battery use. Physical and manual GUI acceptance remains pending.
 
 For distribution use an authorized Developer ID Application identity, hardened runtime and Apple notarization credentials in a secure build environment. Keep credentials outside the repository. Verify the signed app with codesign, staple and validate the notarization ticket, then assess the downloaded release with Gatekeeper on a clean Mac. Distribution signing and notarization are pending. [Apple notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+### Native automated verification
+
+Check Windows, both Mac jobs and windows-exchange for a full run. DMG upload precedes project exchange.
+
+- Each Mac checks host CPU, translation flag, Node architecture and mounted binary. The npm and native Electron suites cover geometry, drawing, elements, elevations, net surfaces, wallpaper costs, tracing, history, themes, text commands, mocked speech, saving, recovery and PDF/PNG exports.
+- The mounted app uses a disposable profile. A loopback debugging session checks conversion, pet keyboard activation, menu navigation and a responsive Planner snapshot. Both windows must produce screenshots. Forced shutdown fails the job.
+- Download native-verification-arm64 and native-verification-x64 for system details, test output, exports, packaged screenshots and logs. On failure, diagnostics include available files and new DeskPup or Electron crash reports when macOS generates them. The Windows unit report is windows-regression.
+- Extract each development artifact and run `shasum -a 256 -c *.sha256` in its directory. The existing ad hoc signing setup requires no paid Apple account or Gatekeeper changes.

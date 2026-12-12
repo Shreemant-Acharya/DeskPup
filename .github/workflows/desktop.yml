@@ -6,7 +6,7 @@ on:
       mac_only:
         description: Build both Mac DMGs and skip Windows and project exchange
         type: boolean
-        default: true
+        default: false
   pull_request:
 
 permissions:
@@ -24,7 +24,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Windows regression suite
+        shell: pwsh
+        run: |
+          npm test 2>&1 | Tee-Object -FilePath windows-tests.txt
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-regression
+          path: windows-tests.txt
       - name: Test Windows desktop, exports and recovery
         shell: pwsh
         run: |
@@ -65,7 +74,7 @@ jobs:
 
   mac:
     needs: windows
-    if: ${{ !cancelled() && (inputs.mac_only || needs.windows.result == 'success') }}
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,32 +93,35 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: test "$(node -p process.arch)" = "${{ matrix.arch }}"
+      - name: Verify native CPU and Node architecture
+        shell: bash
+        run: |
+          mkdir -p evidence/crashes
+          touch "$RUNNER_TEMP/desktop-start"
+          { sw_vers; uname -m; node -p process.arch; sysctl -n hw.optional.arm64 || echo 0; } | tee evidence/system.txt
+          test "$(uname -m)" = "${{ matrix.macho }}"
+          test "$(node -p process.arch)" = "${{ matrix.arch }}"
+          test "$(sysctl -in sysctl.proc_translated)" != 1
+          if [[ "$(sysctl -in hw.optional.arm64)" == 1 ]]; then
+            test "${{ matrix.arch }}" = arm64
+          else
+            test "${{ matrix.arch }}" = x64
+          fi
       - run: npm ci
-      - run: npm test
+      - name: Complete regression suite
+        shell: bash
+        run: npm test 2>&1 | tee evidence/tests.txt
       - name: Test native Electron desktop and recovery
-        run: |
-          ./node_modules/.bin/electron tests/roomPlanner.electron.js
-          ./node_modules/.bin/electron tests/roomRecovery.electron.js
-      - uses: actions/download-artifact@v4
-        if: ${{ !inputs.mac_only }}
-        with:
-          name: windows-reference
-          path: exchange/windows
-      - name: Open, edit and save the Windows project on macOS
-        if: ${{ !inputs.mac_only }}
-        run: |
-          ./node_modules/.bin/electron tests/roomExchange.electron.js \
-            exchange/windows/calibrated-reference-room.deskroom \
-            "exchange/mac/DeskPup-${{ matrix.arch }}-edited.deskroom"
-      - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.mac_only }}
-        with:
-          name: mac-edited-${{ matrix.arch }}
-          path: exchange/mac/*.deskroom
-          if-no-files-found: error
-      - name: Build the local-test DMG and verify the packaged app
+        shell: bash
         env:
+          DESKPUP_PROJECT_TEST_OUTPUT: ${{ github.workspace }}/evidence/exports
+        run: |
+          ./node_modules/.bin/electron tests/roomPlanner.electron.js 2>&1 | tee evidence/planner.log
+          ./node_modules/.bin/electron tests/roomRecovery.electron.js 2>&1 | tee evidence/recovery.log
+      - name: Build the local-test DMG and verify the packaged app
+        shell: bash
+        env:
+          DESKPUP_EVIDENCE: ${{ github.workspace }}/evidence
           TARGET_ARCH: ${{ matrix.arch }}
           MACHO_ARCH: ${{ matrix.macho }}
         run: |
@@ -137,8 +149,10 @@ jobs:
           node tools/verifyPackagedAssets.js "$bundle/Contents/Resources/app.asar"
           test -s "$bundle/Contents/Resources/app.asar.unpacked/assets/models/vosk-model-small-en-in-0.4.tar.gz"
           codesign --verify --deep --strict "$bundle"
-          node tools/smokeDesktop.js "$executable"
           (cd dist && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
+          node tools/smokeDesktop.js "$executable" 2>&1 | tee evidence/packaged.log
+          test -s evidence/pet-tools.png
+          test -s evidence/room-planner.png
       - uses: actions/upload-artifact@v4
         with:
           name: deskpup-mac-${{ matrix.arch }}-development
@@ -147,9 +161,45 @@ jobs:
             dist/DeskPup-*-mac-*.dmg.sha256
           if-no-files-found: error
 
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.windows.result == 'success' }}
+        with:
+          name: windows-reference
+          path: exchange/windows
+      - name: Open, edit and save the Windows project on macOS
+        shell: bash
+        if: ${{ needs.windows.result == 'success' }}
+        run: |
+          ./node_modules/.bin/electron tests/roomExchange.electron.js \
+            exchange/windows/calibrated-reference-room.deskroom \
+            "exchange/mac/DeskPup-${{ matrix.arch }}-edited.deskroom" 2>&1 | tee evidence/exchange.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ needs.windows.result == 'success' }}
+        with:
+          name: mac-edited-${{ matrix.arch }}
+          path: exchange/mac/*.deskroom
+          if-no-files-found: error
+      - name: Collect native diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p evidence/crashes
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          if [[ -d "$reports" && -f "$RUNNER_TEMP/desktop-start" ]]; then
+            find "$reports" -type f -newer "$RUNNER_TEMP/desktop-start" \( -name 'DeskPup*.ips' -o -name 'Electron*.ips' -o -name 'DeskPup*.crash' -o -name 'Electron*.crash' \) -exec cp {} evidence/crashes/ \;
+          fi
+          echo "Status before artifact upload: ${{ job.status }}" > evidence/status.txt
+          find evidence/crashes -type f >> evidence/status.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-verification-${{ matrix.arch }}
+          path: evidence/
+          if-no-files-found: error
+
   windows-exchange:
-    if: ${{ !inputs.mac_only }}
-    needs: mac
+    if: ${{ needs.windows.result == 'success' }}
+    needs: [windows, mac]
     runs-on: windows-2025
     timeout-minutes: 20
     steps:

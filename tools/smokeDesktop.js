@@ -20,7 +20,7 @@ async function until(action, description) {
   throw new Error('Timed out waiting for ' + description);
 }
 
-async function evaluate(target, expression) {
+async function debugCommand(target, method, params) {
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   try {
     await new Promise((resolve, reject) => {
@@ -35,13 +35,27 @@ async function evaluate(target, expression) {
         clearTimeout(timer);
         if (message.error || message.result.exceptionDetails) {
           reject(new Error(message.error?.message || message.result.exceptionDetails.exception?.description || 'Renderer check failed'));
-        } else resolve(message.result.result.value);
+        } else resolve(message.result);
       });
-      socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate',
-        params: { expression, awaitPromise: true, returnByValue: true } }));
+      socket.send(JSON.stringify({ id: 1, method, params }));
     });
     return result;
   } finally { socket.close(); }
+}
+
+async function evaluate(target, expression) {
+  const reply = await debugCommand(target, 'Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  return reply.result.value;
+}
+
+async function screenshot(target, name) {
+  const directory = process.env.DESKPUP_EVIDENCE;
+  if (!directory) return;
+  await fs.mkdir(directory, { recursive: true });
+  const { data } = await debugCommand(target, 'Page.captureScreenshot', { format: 'png' });
+  const image = Buffer.from(data, 'base64');
+  assert.equal(image.toString('hex', 0, 8), '89504e470d0a1a0a');
+  await fs.writeFile(path.join(directory, name + '.png'), image);
 }
 
 async function main() {
@@ -49,7 +63,8 @@ async function main() {
   if (!executable) throw new Error('Usage: node tools/smokeDesktop.js <app-executable> [source-directory]');
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'deskpup-desktop-smoke-'));
   const app = spawn(path.resolve(executable), [...(source ? [path.resolve(source)] : []),
-    '--user-data-dir=' + profile, '--remote-debugging-port=0'], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    '--user-data-dir=' + profile, '--remote-debugging-port=0'], { stdio: ['ignore', 'inherit', 'pipe'], windowsHide: true });
+  app.stderr.pipe(process.stderr, { end: false });
   let logs = '', spawnError, port;
   app.stderr.on('data', chunk => { logs = (logs + chunk).slice(-4000); });
   app.on('error', error => { spawnError = error; });
@@ -68,11 +83,17 @@ async function main() {
     const pet = await page('pet.html');
     await until(() => evaluate(pet, "Boolean(window.pup && document.getElementById('pet'))"), 'pet renderer');
     assert.equal(await evaluate(pet, "pup.solve('5 feet to mm').then(answer => answer.main.text)"), '1524 mm');
-    await evaluate(pet, 'pup.openRoomPlanner()');
+    await evaluate(pet, "document.getElementById('pet').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))");
+    await until(() => evaluate(pet, "document.getElementById('pet').ariaExpanded === 'true' && document.getElementById('pet').naturalWidth > 0"), 'pet tools');
+    await screenshot(pet, 'pet-tools');
+    await evaluate(pet, "document.getElementById('btnRoomPlanner').click()");
     const planner = await page('roomPlanner.html');
     await until(() => evaluate(planner, "document.getElementById('workspace')?.getAttribute('aria-busy') === 'false'"), 'Room Planner initialization');
     assert.equal(await evaluate(planner, "pup.roomPlanner('snapshot').then(answer => answer.ok && answer.data.walls.length)"), 0);
+    await screenshot(planner, 'room-planner');
     console.log('DeskPup started, converted a measurement, and opened Room Planner.');
+    assert.equal(app.exitCode, null);
+    assert.equal(app.signalCode, null);
   } finally {
     if (app.pid && app.exitCode === null && app.signalCode === null) {
       const exited = once(app, 'exit');
@@ -83,13 +104,14 @@ async function main() {
           browser.addEventListener('open', () => {
             browser.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
           }, { once: true });
-          try { await Promise.race([exited, delay(2000)]); }
+          try { await Promise.race([exited, delay(10000, undefined, { ref: false })]); }
           finally { browser.close(); }
         }
       } catch { /* Fall back to terminating this isolated test process. */ }
       if (app.exitCode === null && app.signalCode === null) {
         console.warn('Browser.close timed out. Terminating isolated test process.');
         app.kill();
+        process.exitCode = 1;
         await Promise.race([exited, delay(3000)]);
         assert.ok(app.exitCode !== null || app.signalCode !== null, 'Test process still running');
       } else {

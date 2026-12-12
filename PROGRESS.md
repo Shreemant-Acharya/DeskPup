@@ -336,3 +336,7 @@ Updated in Phase 8 — main.js, preload.js, package.json, renderer/settings.html
 ### Phase 8 GitHub Actions preparation
 
 Manual runs default to both Mac architectures. Pull requests retain Windows project exchange. Ad hoc test images use temporary development entitlements. Verified 117/117 tests, YAML, Bash syntax, architecture scripts, offline npm ci dry run, Git exclusions and staging dry run. Native runner results remain pending.
+
+### Native automated verification — expanded workflow awaiting hosted run
+
+Run #1 at 2bdd230 passed both previous Mac development jobs with Windows skipped. The revised workflow defaults to full regression and captures native reports, screenshots, exports, checksums and crash diagnostics. Windows passed 117/117 tests, packaged pet and Planner screenshots, graceful exit, Electron fixtures A–F, mock speech, exports and recovery. The development window responded. Native results for the revised checks and physical hardware acceptance remain pending. See PLATFORM_COMPATIBILITY.md.
